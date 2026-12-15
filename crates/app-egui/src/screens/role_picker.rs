@@ -1,5 +1,5 @@
 use crate::app::{ConfirmAction, NotesApp};
-use crate::components::label_row;
+use crate::components::{label_row, section_card};
 
 impl NotesApp {
     /// First-run setup: pick this computer's role once. Everything
@@ -9,6 +9,7 @@ impl NotesApp {
         // short windows (small screens, OS display scaling) — the
         // pairing code field must always be reachable by scrolling.
         egui::ScrollArea::vertical().show(ui, |ui| {
+        crate::components::page(ui, 640.0, |ui| {
         ui.heading(&self.config.lan.display_name);
         ui.label(
             egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
@@ -20,7 +21,7 @@ impl NotesApp {
         label_row(ui, "Name of this computer", &mut self.device_name);
         ui.add_space(14.0);
 
-        shared_ui::components::card(ui, |ui| {
+        section_card(ui, |ui| {
             ui.label(
                 shared_ui::components::semibold("Host computer")
                     .size(shared_ui::tokens::TYPE.heading),
@@ -35,7 +36,7 @@ impl NotesApp {
         });
         ui.add_space(8.0);
 
-        shared_ui::components::card(ui, |ui| {
+        section_card(ui, |ui| {
             ui.label(
                 shared_ui::components::semibold("Just me")
                     .size(shared_ui::tokens::TYPE.heading),
@@ -50,7 +51,7 @@ impl NotesApp {
         });
         ui.add_space(8.0);
 
-        shared_ui::components::card(ui, |ui| {
+        section_card(ui, |ui| {
             ui.label(
                 shared_ui::components::semibold("Connect to a host computer")
                     .size(shared_ui::tokens::TYPE.heading),
@@ -62,6 +63,7 @@ impl NotesApp {
         self.show_windows_network_section(ui);
         #[cfg(target_os = "linux")]
         self.show_linux_network_section(ui);
+            });
         });
     }
 

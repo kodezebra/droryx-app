@@ -1,6 +1,7 @@
 use crate::app::NotesApp;
-use crate::components::label_row;
+use crate::components::{field, form_grid_2};
 use app_core::domain::pharmacy::{CreatePrescriptionInput, PrescriptionItemInput};
+use shared_ui::tokens::SPACING;
 
 impl NotesApp {
     pub(crate) fn prescription_section(
@@ -30,30 +31,74 @@ impl NotesApp {
                 .and_then(|id| medicines.iter().find(|m| m.medicine.id == id))
                 .map(|m| m.medicine.name.clone())
                 .unwrap_or_else(|| "Choose medicine".to_string());
-            egui::ComboBox::from_id_salt("rx_medicine")
-                .selected_text(selected_name)
-                .show_ui(ui, |ui| {
-                    for stock in &medicines {
-                        let id = stock.medicine.id;
-                        if ui
-                            .selectable_label(
-                                self.clinic.rx_medicine_id == Some(id),
-                                &stock.medicine.name,
-                            )
-                            .clicked()
-                        {
-                            self.clinic.rx_medicine_id = Some(id);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = SPACING.xs;
+                shared_ui::components::field_label(ui, "Medicine");
+                egui::ComboBox::from_id_salt("rx_medicine")
+                    .selected_text(selected_name)
+                    .width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for stock in &medicines {
+                            let id = stock.medicine.id;
+                            if ui
+                                .selectable_label(
+                                    self.clinic.rx_medicine_id == Some(id),
+                                    &stock.medicine.name,
+                                )
+                                .clicked()
+                            {
+                                self.clinic.rx_medicine_id = Some(id);
+                            }
                         }
-                    }
-                });
-            ui.horizontal_wrapped(|ui| {
-                label_row(ui, "Dose", &mut self.clinic.rx_dose);
-                label_row(ui, "Route", &mut self.clinic.rx_route);
-                label_row(ui, "Frequency", &mut self.clinic.rx_frequency);
-                label_row(ui, "Duration", &mut self.clinic.rx_duration);
-                label_row(ui, "Quantity", &mut self.clinic.rx_qty);
-                label_row(ui, "Instructions", &mut self.clinic.rx_instructions);
+                    });
             });
+            ui.add_space(10.0);
+            form_grid_2(ui, |cols| {
+                field(
+                    &mut cols[0],
+                    "Dose",
+                    &mut self.clinic.rx_dose,
+                    "e.g. 500mg",
+                    true,
+                );
+                field(
+                    &mut cols[0],
+                    "Route",
+                    &mut self.clinic.rx_route,
+                    "e.g. Oral",
+                    true,
+                );
+                field(
+                    &mut cols[0],
+                    "Quantity",
+                    &mut self.clinic.rx_qty,
+                    "Whole units",
+                    true,
+                );
+                field(
+                    &mut cols[1],
+                    "Frequency",
+                    &mut self.clinic.rx_frequency,
+                    "e.g. Twice daily",
+                    true,
+                );
+                field(
+                    &mut cols[1],
+                    "Duration",
+                    &mut self.clinic.rx_duration,
+                    "e.g. 3 days",
+                    true,
+                );
+            });
+            ui.add_space(10.0);
+            field(
+                ui,
+                "Instructions",
+                &mut self.clinic.rx_instructions,
+                "Optional — e.g. Take after food",
+                false,
+            );
+            ui.add_space(12.0);
             if shared_ui::components::secondary_button(ui, "Add item").clicked() {
                 self.add_rx_item();
             }
@@ -78,12 +123,14 @@ impl NotesApp {
                 self.clinic.rx_items.remove(index);
             }
             if !self.clinic.rx_items.is_empty() {
-                ui.add_space(6.0);
-                if shared_ui::components::primary_button(ui, "Send prescription to pharmacy")
-                    .clicked()
-                {
-                    self.send_prescription();
-                }
+                ui.add_space(12.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if shared_ui::components::primary_button(ui, "Send prescription to pharmacy")
+                        .clicked()
+                    {
+                        self.send_prescription();
+                    }
+                });
             }
         });
     }

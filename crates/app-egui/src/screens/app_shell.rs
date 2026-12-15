@@ -73,7 +73,7 @@ impl NotesApp {
                 let nav = [
                     (Screen::Dashboard, Icon::DASHBOARD, "Overview"),
                     (Screen::Patients, Icon::USERS, "Patients"),
-                    (Screen::Queue, Icon::NOTE, "Appointments & Queue"),
+                    (Screen::Queue, Icon::NOTE, "Queue"),
                     (Screen::Consultation, Icon::USER, "Consultation"),
                     (Screen::Pharmacy, Icon::PACKAGE, "Pharmacy"),
                     (Screen::Billing, Icon::RECEIPT, "Billing & Finance"),

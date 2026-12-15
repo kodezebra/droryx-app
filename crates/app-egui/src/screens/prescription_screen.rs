@@ -1,7 +1,10 @@
 use crate::app::NotesApp;
 use crate::components::status::status_badge;
 use crate::components::{anomaly_pill, chip_toggle, field, form_grid_2};
-use crate::screens::clinical_catalog::{allergy_overlap, RX_DURATIONS, RX_FREQUENCIES, RX_ROUTES};
+use crate::screens::clinical_catalog::{
+    allergy_overlap, common_for_medicine, dose_prefill, medicine_search_matches, RX_DURATIONS,
+    RX_FREQUENCIES, RX_ROUTES,
+};
 use app_core::domain::pharmacy::{CreatePrescriptionInput, PrescriptionItemInput};
 use shared_ui::tokens::SPACING;
 
@@ -50,16 +53,12 @@ impl NotesApp {
                 let matches: Vec<_> = medicines
                     .iter()
                     .filter(|stock| {
-                        needle.is_empty()
-                            || stock.medicine.name.to_lowercase().contains(&needle)
-                            || stock.medicine.code.to_lowercase().contains(&needle)
-                            || stock
-                                .medicine
-                                .generic_name
-                                .as_deref()
-                                .unwrap_or("")
-                                .to_lowercase()
-                                .contains(&needle)
+                        medicine_search_matches(
+                            &stock.medicine.name,
+                            &stock.medicine.code,
+                            stock.medicine.generic_name.as_deref(),
+                            &needle,
+                        )
                     })
                     .take(6)
                     .collect();
@@ -71,6 +70,10 @@ impl NotesApp {
                             format!("{} ({})", stock.medicine.name, stock.quantity_remaining);
                         if chip_toggle(ui, &label, active) {
                             self.clinic.rx_medicine_id = Some(id);
+                            self.clinic.rx_dose = dose_prefill(
+                                &self.clinic.rx_dose,
+                                stock.medicine.strength.as_deref(),
+                            );
                         }
                     }
                 });
@@ -80,10 +83,21 @@ impl NotesApp {
             });
             // Informational allergy overlap safety nudge.
             if let Some(stock) = selected_stock {
+                let generic_with_class = {
+                    let generic = stock.medicine.generic_name.as_deref().unwrap_or("");
+                    match common_for_medicine(
+                        &stock.medicine.name,
+                        stock.medicine.generic_name.as_deref(),
+                        &stock.medicine.code,
+                    ) {
+                        Some(common) => format!("{generic} {}", common.drug_class),
+                        None => generic.to_string(),
+                    }
+                };
                 if let Some(matched) = allergy_overlap(
                     detail.patient.allergies.as_deref(),
                     &stock.medicine.name,
-                    stock.medicine.generic_name.as_deref(),
+                    Some(&generic_with_class),
                 ) {
                     ui.add_space(6.0);
                     anomaly_pill(ui, &format!("⚠ Possible allergy match: {matched}"), true);

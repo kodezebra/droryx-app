@@ -1,13 +1,57 @@
 use crate::app::NotesApp;
 use crate::components::date_picker::date_field;
-use crate::components::{field, form_column, form_grid_2, section_card};
+use crate::components::{chip_toggle, field, form_column, form_grid_2, section_card};
+use crate::screens::clinical_catalog::search_common_medicines;
 
 impl NotesApp {
     pub(crate) fn medicine_form(&mut self, ui: &mut egui::Ui) {
         section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold("Add medicine"));
             ui.add_space(10.0);
+            let duplicate_code = {
+                let code = self.clinic.m_code.trim().to_string();
+                !code.is_empty()
+                    && self
+                        .clinic
+                        .medicines
+                        .iter()
+                        .any(|s| s.medicine.code.eq_ignore_ascii_case(&code))
+            };
             form_column(ui, 560.0, |ui| {
+                field(
+                    ui,
+                    "Search common medicines",
+                    &mut self.clinic.m_search,
+                    "Type name, brand or class — e.g. panadol, coartem…",
+                    true,
+                );
+                let matches = search_common_medicines(&self.clinic.m_search);
+                if !matches.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for common in matches {
+                            let label = if common.strength.is_empty() {
+                                common.name.to_string()
+                            } else {
+                                format!("{} {}", common.name, common.strength)
+                            };
+                            if chip_toggle(ui, &label, false) {
+                                self.clinic.m_code = common.code.to_string();
+                                self.clinic.m_name = common.name.to_string();
+                                self.clinic.m_generic = common.generic_name.to_string();
+                                self.clinic.m_strength = common.strength.to_string();
+                                self.clinic.m_form = common.dosage_form.to_string();
+                                self.clinic.m_unit = common.unit.to_string();
+                            }
+                        }
+                    });
+                }
+                if duplicate_code {
+                    shared_ui::components::caption(
+                        ui,
+                        "A medicine with this code is already in the catalogue.",
+                    );
+                }
+                ui.add_space(6.0);
                 form_grid_2(ui, |cols| {
                     field(
                         &mut cols[0],

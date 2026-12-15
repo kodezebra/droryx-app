@@ -296,6 +296,7 @@ impl NotesApp {
         };
         match adapter.create_medicine(&self.rt, input) {
             Ok(_) => {
+                self.clinic.m_search.clear();
                 self.clinic.m_code.clear();
                 self.clinic.m_name.clear();
                 self.clinic.m_generic.clear();

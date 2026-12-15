@@ -32,7 +32,8 @@ product-specific discipline on top.
   never scattered across egui screens or trusted from clients.
 - Screens = `crates/app-egui/src/screens/`; product config (app id,
   service name, port, db name) only in `crates/app-core/src/config.rs`.
-  Files stay ≤ ~300 lines, one responsibility each.
+  Files stay one responsibility each; aim ≤ ~300 lines (up to ~500
+  when cohesive) — split by responsibility, not by count alone.
 
 ## Data and clinical safety
 

@@ -17,7 +17,7 @@
 - `crates/app-core` — this product only: `domain/`, `db/`, `services/`, `api/`. Example code lives in `notes` modules; replace for a real product.
 - `crates/app-egui` — binary UI only. Screens in `src/screens/`, shared widgets in `src/components/`. Role picker/settings/startup/logging live in `src/screens/role_picker.rs`, `src/settings.rs`, `src/startup.rs`, `src/logging.rs` — end users never pass CLI flags; `--mode/--port/--data-dir` are developer overrides only.
 - Product config (app id, service name, port, db name) lives in one place: `crates/app-core/src/config.rs`.
-- Keep files ≤ ~300 lines, one responsibility each; `lib.rs`/`main.rs` are wiring only.
+- Keep files one responsibility each; aim ≤ ~300 lines, up to ~500 is fine when the file is cohesive — split by responsibility, not by line count alone, and never sacrifice readability to hit a number; `lib.rs`/`main.rs` are wiring only.
 
 ## Commit Attribution
 - No AI contributors: commit only as the repository's configured user; no `Co-authored-by` or other AI-attribution trailers; never change the author to an AI identity.

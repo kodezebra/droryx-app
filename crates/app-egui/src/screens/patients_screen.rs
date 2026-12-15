@@ -47,6 +47,10 @@ impl NotesApp {
                 "Search name, number or phone…",
                 340.0,
             );
+            if response.changed() {
+                // Type-ahead: fetch on the background thread now.
+                self.wake_patient_poll();
+            }
             if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 refresh = true;
             }

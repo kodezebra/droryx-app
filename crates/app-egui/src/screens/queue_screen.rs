@@ -83,7 +83,25 @@ impl NotesApp {
             empty_hint(ui, "No patients in today's queue. Add a walk-in from Patients, or check in an appointment on the right.");
             return;
         }
-        let queue = self.clinic.queue.clone();
+        shared_ui::components::text_field(
+            ui,
+            &mut self.clinic.queue_filter,
+            "Filter by patient name or number…",
+            300.0,
+        );
+        ui.add_space(6.0);
+        let needle = self.clinic.queue_filter.trim().to_lowercase();
+        let queue: Vec<_> = self
+            .clinic
+            .queue
+            .iter()
+            .filter(|v| {
+                needle.is_empty()
+                    || v.patient_name.to_lowercase().contains(&needle)
+                    || v.patient_number.to_lowercase().contains(&needle)
+            })
+            .cloned()
+            .collect();
         let mut select: Option<Uuid> = None;
         let mut start_id: Option<Uuid> = None;
         let mut call_id: Option<Uuid> = None;

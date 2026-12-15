@@ -122,7 +122,32 @@ impl NotesApp {
     fn stock_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
         ui.label(shared_ui::components::semibold("Stock").size(18.0));
         ui.add_space(6.0);
-        let medicines = self.clinic.medicines.clone();
+        shared_ui::components::text_field(
+            ui,
+            &mut self.clinic.stock_filter,
+            "Filter by code or name…",
+            280.0,
+        );
+        ui.add_space(6.0);
+        let needle = self.clinic.stock_filter.trim().to_lowercase();
+        let medicines: Vec<_> = self
+            .clinic
+            .medicines
+            .iter()
+            .filter(|stock| {
+                needle.is_empty()
+                    || stock.medicine.code.to_lowercase().contains(&needle)
+                    || stock.medicine.name.to_lowercase().contains(&needle)
+                    || stock
+                        .medicine
+                        .generic_name
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .cloned()
+            .collect();
         if medicines.is_empty() {
             ui.label("No medicines yet. Add one below.");
             return;

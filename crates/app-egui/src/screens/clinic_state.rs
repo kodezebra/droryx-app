@@ -105,6 +105,11 @@ pub struct ClinicUi {
     pub pay_idempotency_key: Option<String>,
     pub pay_key_amount: String,
 
+    // Local list filters (instant, client-side).
+    pub queue_filter: String,
+    pub invoice_filter: String,
+    pub stock_filter: String,
+
     // Calendar popup state per date field.
     pub dob_picker: crate::components::date_picker::DateFieldState,
     pub appt_picker: crate::components::date_picker::DateFieldState,

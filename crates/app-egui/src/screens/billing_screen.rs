@@ -59,7 +59,33 @@ impl NotesApp {
             );
             return;
         }
-        let invoices = self.clinic.invoices.clone();
+        shared_ui::components::text_field(
+            ui,
+            &mut self.clinic.invoice_filter,
+            "Filter by invoice number or patient…",
+            300.0,
+        );
+        ui.add_space(6.0);
+        let needle = self.clinic.invoice_filter.trim().to_lowercase();
+        let invoices: Vec<_> = self
+            .clinic
+            .invoices
+            .iter()
+            .filter(|inv| {
+                if needle.is_empty() {
+                    return true;
+                }
+                let name = self
+                    .clinic
+                    .patients
+                    .iter()
+                    .find(|p| p.id == inv.patient_id)
+                    .map(|p| p.full_name().to_lowercase())
+                    .unwrap_or_default();
+                inv.invoice_number.to_lowercase().contains(&needle) || name.contains(&needle)
+            })
+            .cloned()
+            .collect();
         let mut open_id: Option<Uuid> = None;
         data_table(ui)
             .column(fixed(132.0))

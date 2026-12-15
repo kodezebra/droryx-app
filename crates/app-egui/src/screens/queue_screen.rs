@@ -1,11 +1,10 @@
 use crate::app::{NotesApp, Screen};
+use crate::components::status::{priority_badge, status_badge};
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
 };
 use crate::components::{empty_hint, form_column, pane_left_width, section_card, wide_enough};
-use app_core::domain::clinical::{
-    Encounter, QUEUE_CALLED, QUEUE_COMPLETED, QUEUE_IN_PROGRESS, QUEUE_WAITING,
-};
+use app_core::domain::clinical::{Encounter, QUEUE_CALLED, QUEUE_IN_PROGRESS, QUEUE_WAITING};
 use uuid::Uuid;
 
 impl NotesApp {
@@ -73,8 +72,8 @@ impl NotesApp {
         let mut open_encounter: Option<Uuid> = None;
         data_table(ui)
             .column(flex())
-            .column(fixed(84.0))
-            .column(fixed(118.0))
+            .column(fixed(108.0))
+            .column(fixed(132.0))
             .column(fixed(64.0))
             .column(fixed(168.0))
             .max_scroll_height(max_height)
@@ -103,12 +102,12 @@ impl NotesApp {
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.label(&entry.priority);
+                                priority_badge(ui, &entry.priority);
                             });
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.label(status_label(&entry.status));
+                                status_badge(ui, &entry.status);
                             });
                         });
                         row.col(|ui| {
@@ -305,17 +304,5 @@ impl NotesApp {
             }
             Err(message) => self.status = format!("Queue action failed: {message}"),
         }
-    }
-}
-
-fn status_label(status: &str) -> &str {
-    match status {
-        QUEUE_WAITING => "Waiting",
-        QUEUE_CALLED => "Called",
-        QUEUE_IN_PROGRESS => "In visit",
-        QUEUE_COMPLETED => "Completed",
-        "CANCELLED" => "Cancelled",
-        "NO_SHOW" => "No-show",
-        other => other,
     }
 }

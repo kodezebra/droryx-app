@@ -1,3 +1,4 @@
+pub mod status;
 pub mod table;
 
 use shared_ui::components as ui;

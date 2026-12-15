@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
 use crate::components::{field, form_grid_2};
 use app_core::domain::pharmacy::{CreatePrescriptionInput, PrescriptionItemInput};
 use shared_ui::tokens::SPACING;
@@ -14,7 +15,10 @@ impl NotesApp {
             ui.label(shared_ui::components::semibold("Prescriptions"));
             ui.add_space(6.0);
             for rx in &detail.prescriptions {
-                ui.label(format!("{} · {}", rx.prescription_number, rx.status));
+                ui.horizontal(|ui| {
+                    ui.label(&rx.prescription_number);
+                    status_badge(ui, &rx.status);
+                });
             }
             if detail.prescriptions.is_empty() {
                 ui.label("No prescriptions for this visit yet.");

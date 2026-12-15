@@ -1,5 +1,6 @@
 use crate::app::{NotesApp, Screen};
 use crate::components::empty_hint;
+use crate::components::status::status_badge;
 use app_core::domain::clinical::{EncounterDetail, ENCOUNTER_CLOSED, NOTE_SIGNED};
 use shared_ui::components as ui;
 use shared_ui::tokens::SPACING;
@@ -131,7 +132,7 @@ impl NotesApp {
                         ui.label(&encounter.encounter_number);
                     }
                     ui.label(encounter.started_at.format("%Y-%m-%d").to_string());
-                    ui.label(&encounter.status);
+                    status_badge(ui, &encounter.status);
                 });
                 ui.add_space(6.0);
             }
@@ -179,7 +180,7 @@ impl NotesApp {
                     stage_chip(ui, "Visit closed", closed);
                     ui.add_space(8.0);
                     ui.label(ui::semibold(&detail.encounter.encounter_number));
-                    ui.label(&detail.encounter.status);
+                    status_badge(ui, &detail.encounter.status);
                 });
                 ui.add_space(12.0);
                 self.vitals_section(ui, detail, closed);
@@ -222,11 +223,9 @@ impl NotesApp {
 
 fn stage_chip(ui: &mut egui::Ui, label: &str, done: bool) {
     let palette = shared_ui::theme::current(ui.ctx());
-    let (text, color): (String, egui::Color32) = if done {
-        (format!("✓ {label}"), palette.success.into())
+    if done {
+        shared_ui::components::badge(ui, &format!("✓ {label}"), palette.success);
     } else {
-        (label.to_string(), palette.text_muted.into())
-    };
-    ui.label(egui::RichText::new(text).color(color).strong());
-    ui.label("›");
+        shared_ui::components::badge(ui, label, palette.text_muted);
+    }
 }

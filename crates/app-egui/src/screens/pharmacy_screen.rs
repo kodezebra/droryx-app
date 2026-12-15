@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -84,7 +85,7 @@ impl NotesApp {
                         ui.label(egui::RichText::new(&view.patient_name).strong());
                         ui.label(&view.patient_number);
                         ui.label(&view.prescription.prescription_number);
-                        ui.label(&view.prescription.status);
+                        status_badge(ui, &view.prescription.status);
                     });
                     ui.add_space(6.0);
                     for item in &view.items {

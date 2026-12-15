@@ -1,4 +1,5 @@
 use crate::app::{NotesApp, Screen};
+use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -277,7 +278,7 @@ impl NotesApp {
                     ui.horizontal(|ui| {
                         ui.label(&encounter.encounter_number);
                         ui.label(encounter.started_at.format("%Y-%m-%d %H:%M").to_string());
-                        ui.label(&encounter.status);
+                        status_badge(ui, &encounter.status);
                         if shared_ui::components::secondary_compact(ui, "Open visit").clicked() {
                             open_visit = Some(encounter.id);
                         }

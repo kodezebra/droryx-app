@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -64,7 +65,7 @@ impl NotesApp {
             .column(fixed(132.0))
             .column(flex())
             .column(fixed(104.0))
-            .column(fixed(118.0))
+            .column(fixed(132.0))
             .column(fixed(96.0))
             .max_scroll_height(max_height)
             .header(HEADER_HEIGHT, |mut header| {
@@ -101,7 +102,7 @@ impl NotesApp {
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.label(&invoice.status);
+                                status_badge(ui, &invoice.status);
                             });
                         });
                         row.col(|ui| {
@@ -145,7 +146,10 @@ impl NotesApp {
                     .size(20.0),
                 );
                 ui.add_space(2.0);
-                ui.label(format!("Status: {}", detail.invoice.status));
+                ui.horizontal(|ui| {
+                    ui.label("Status:");
+                    status_badge(ui, &detail.invoice.status);
+                });
                 ui.add_space(12.0);
                 ui.label(shared_ui::components::semibold("Charges"));
                 ui.add_space(6.0);

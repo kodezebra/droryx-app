@@ -84,6 +84,13 @@ impl NotesApp {
         }
     }
 
+    /// Type-ahead: make the next background patient poll run now
+    /// instead of waiting out the poll delay. Stale outcomes are
+    /// dropped by the search-string guard in `poll_refresh_outcome`.
+    pub(crate) fn wake_patient_poll(&mut self) {
+        self.last_poll_at = Some(Instant::now() - poll_delay(self.poll_failures));
+    }
+
     fn maybe_poll_patients(&mut self) {
         if self.phase != Phase::Running || self.adapter.is_none() || self.refresh_rx.is_some() {
             return;

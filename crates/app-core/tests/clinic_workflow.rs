@@ -112,6 +112,22 @@ async fn full_clinic_workflow_over_http() {
         )
         .await
         .unwrap();
+    // Adding again while active returns the same entry (no duplicate).
+    let duplicate: QueueEntry = client
+        .post_json(
+            "/api/v1/queue",
+            &QueueInput {
+                patient_id: patient.id,
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        duplicate.id, entry.id,
+        "active duplicate must return existing"
+    );
     let called: QueueEntry = client
         .post_json::<_, ()>(&format!("/api/v1/queue/{}/call", entry.id), &(), None)
         .await
@@ -352,6 +368,34 @@ async fn full_clinic_workflow_over_http() {
     assert_eq!(dashboard.pending_prescriptions, 0);
     assert_eq!(dashboard.unpaid_invoices, 0);
     assert_eq!(dashboard.outstanding_ugx, 0);
+
+    // After completion the patient may queue again the same day —
+    // and that new active entry is again duplicate-protected.
+    let second_entry: QueueEntry = client
+        .post_json(
+            "/api/v1/queue",
+            &QueueInput {
+                patient_id: patient.id,
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_ne!(second_entry.id, entry.id);
+    assert_eq!(second_entry.status, "WAITING");
+    let second_duplicate: QueueEntry = client
+        .post_json(
+            "/api/v1/queue",
+            &QueueInput {
+                patient_id: patient.id,
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(second_duplicate.id, second_entry.id);
 
     server.abort();
 }

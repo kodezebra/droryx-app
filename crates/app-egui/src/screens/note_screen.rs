@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
 use crate::components::{field, form_grid_2};
 use app_core::domain::clinical::{ClinicalNoteInput, DiagnosisInput};
 use shared_ui::tokens::SPACING;
@@ -26,7 +27,7 @@ impl NotesApp {
             for note in &detail.notes {
                 ui.group(|ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&note.status).strong());
+                        status_badge(ui, &note.status);
                         ui.label(note.created_at.format("%Y-%m-%d %H:%M").to_string());
                     });
                     for (label, text) in [

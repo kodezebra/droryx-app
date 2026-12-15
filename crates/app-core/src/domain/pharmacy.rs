@@ -205,20 +205,21 @@ pub fn validate_medicine(input: &MedicineInput) -> Result<MedicineInput> {
     })
 }
 
-pub fn validate_receive(input: &ReceiveStockInput) -> Result<()> {
+/// Validates receive-stock input; returns the canonical expiry date.
+pub fn validate_receive(input: &ReceiveStockInput) -> Result<String> {
     if input.batch_number.trim().is_empty() {
         return Err(AppError::validation("batch number is required"));
     }
-    if chrono::NaiveDate::parse_from_str(input.expiry_date.trim(), "%Y-%m-%d").is_err() {
-        return Err(AppError::validation("expiry date must be YYYY-MM-DD"));
-    }
+    let expiry = crate::domain::dates::normalize_date(input.expiry_date.trim()).map_err(|_| {
+        AppError::validation("expiry date must be a valid date (e.g. 2027-12-31 or 31/12/2027)")
+    })?;
     if input.quantity <= 0 {
         return Err(AppError::validation("quantity must be positive"));
     }
     if input.purchase_price < 0 || input.selling_price < 0 {
         return Err(AppError::validation("prices cannot be negative"));
     }
-    Ok(())
+    Ok(expiry)
 }
 
 pub fn validate_prescription_items(items: &[PrescriptionItemInput]) -> Result<()> {

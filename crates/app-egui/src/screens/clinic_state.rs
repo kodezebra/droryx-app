@@ -104,6 +104,17 @@ pub struct ClinicUi {
     /// of the same click cannot double-pay, but a new entry gets a new key.
     pub pay_idempotency_key: Option<String>,
     pub pay_key_amount: String,
+
+    // Local list filters (instant, client-side).
+    pub queue_filter: String,
+    pub invoice_filter: String,
+    pub stock_filter: String,
+
+    // Calendar popup state per date field.
+    pub dob_picker: crate::components::date_picker::DateFieldState,
+    pub appt_picker: crate::components::date_picker::DateFieldState,
+    pub expiry_picker: crate::components::date_picker::DateFieldState,
+    pub appt_time_picker: crate::components::time_picker::TimeFieldState,
 }
 
 impl ClinicUi {

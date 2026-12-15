@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -84,7 +85,7 @@ impl NotesApp {
                         ui.label(egui::RichText::new(&view.patient_name).strong());
                         ui.label(&view.patient_number);
                         ui.label(&view.prescription.prescription_number);
-                        ui.label(&view.prescription.status);
+                        status_badge(ui, &view.prescription.status);
                     });
                     ui.add_space(6.0);
                     for item in &view.items {
@@ -121,7 +122,32 @@ impl NotesApp {
     fn stock_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
         ui.label(shared_ui::components::semibold("Stock").size(18.0));
         ui.add_space(6.0);
-        let medicines = self.clinic.medicines.clone();
+        shared_ui::components::text_field(
+            ui,
+            &mut self.clinic.stock_filter,
+            "Filter by code or name…",
+            280.0,
+        );
+        ui.add_space(6.0);
+        let needle = self.clinic.stock_filter.trim().to_lowercase();
+        let medicines: Vec<_> = self
+            .clinic
+            .medicines
+            .iter()
+            .filter(|stock| {
+                needle.is_empty()
+                    || stock.medicine.code.to_lowercase().contains(&needle)
+                    || stock.medicine.name.to_lowercase().contains(&needle)
+                    || stock
+                        .medicine
+                        .generic_name
+                        .as_deref()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .cloned()
+            .collect();
         if medicines.is_empty() {
             ui.label("No medicines yet. Add one below.");
             return;

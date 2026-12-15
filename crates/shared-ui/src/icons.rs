@@ -71,6 +71,8 @@ impl Icon {
 
     // Actions
     pub const SEARCH: Self = Self(egui_lucide::Lucide::Search);
+    pub const CALENDAR: Self = Self(egui_lucide::Lucide::Calendar);
+    pub const CLOCK: Self = Self(egui_lucide::Lucide::Clock);
     pub const PLUS: Self = Self(egui_lucide::Lucide::Plus);
     pub const MINUS: Self = Self(egui_lucide::Lucide::Minus);
     pub const CLOSE: Self = Self(egui_lucide::Lucide::X);

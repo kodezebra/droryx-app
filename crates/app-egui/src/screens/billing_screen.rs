@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
@@ -58,13 +59,39 @@ impl NotesApp {
             );
             return;
         }
-        let invoices = self.clinic.invoices.clone();
+        shared_ui::components::text_field(
+            ui,
+            &mut self.clinic.invoice_filter,
+            "Filter by invoice number or patient…",
+            300.0,
+        );
+        ui.add_space(6.0);
+        let needle = self.clinic.invoice_filter.trim().to_lowercase();
+        let invoices: Vec<_> = self
+            .clinic
+            .invoices
+            .iter()
+            .filter(|inv| {
+                if needle.is_empty() {
+                    return true;
+                }
+                let name = self
+                    .clinic
+                    .patients
+                    .iter()
+                    .find(|p| p.id == inv.patient_id)
+                    .map(|p| p.full_name().to_lowercase())
+                    .unwrap_or_default();
+                inv.invoice_number.to_lowercase().contains(&needle) || name.contains(&needle)
+            })
+            .cloned()
+            .collect();
         let mut open_id: Option<Uuid> = None;
         data_table(ui)
             .column(fixed(132.0))
             .column(flex())
             .column(fixed(104.0))
-            .column(fixed(118.0))
+            .column(fixed(132.0))
             .column(fixed(96.0))
             .max_scroll_height(max_height)
             .header(HEADER_HEIGHT, |mut header| {
@@ -101,7 +128,7 @@ impl NotesApp {
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.label(&invoice.status);
+                                status_badge(ui, &invoice.status);
                             });
                         });
                         row.col(|ui| {
@@ -145,7 +172,10 @@ impl NotesApp {
                     .size(20.0),
                 );
                 ui.add_space(2.0);
-                ui.label(format!("Status: {}", detail.invoice.status));
+                ui.horizontal(|ui| {
+                    ui.label("Status:");
+                    status_badge(ui, &detail.invoice.status);
+                });
                 ui.add_space(12.0);
                 ui.label(shared_ui::components::semibold("Charges"));
                 ui.add_space(6.0);

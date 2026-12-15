@@ -86,12 +86,15 @@ fn required(value: &str, field: &str, max: usize) -> Result<String> {
 
 /// Validate/normalize input. Returns the cleaned fields to store.
 pub fn validate(input: &PatientInput) -> Result<PatientInput> {
-    let dob = clean(&input.date_of_birth, "date of birth", 10)?;
-    if let Some(dob) = &dob {
-        if chrono::NaiveDate::parse_from_str(dob, "%Y-%m-%d").is_err() {
-            return Err(AppError::validation("date of birth must be YYYY-MM-DD"));
-        }
-    }
+    let dob_raw = clean(&input.date_of_birth, "date of birth", 20)?;
+    let dob = match &dob_raw {
+        Some(raw) => Some(crate::domain::dates::normalize_date(raw).map_err(|_| {
+            AppError::validation(
+                "date of birth must be a valid date (e.g. 2026-12-15 or 15/12/2026)",
+            )
+        })?),
+        None => None,
+    };
     let blood = clean(&input.blood_group, "blood group", 3)?;
     if let Some(group) = &blood {
         if !BLOOD_GROUPS.contains(&group.to_uppercase().as_str()) {
@@ -158,7 +161,7 @@ mod tests {
     #[test]
     fn bad_dob_and_blood_group_rejected() {
         let mut bad = input();
-        bad.date_of_birth = Some("15/12/1990".into());
+        bad.date_of_birth = Some("31/02/1990".into());
         assert!(validate(&bad).is_err());
         let mut bad = input();
         bad.blood_group = Some("X+".into());

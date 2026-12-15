@@ -1,14 +1,31 @@
 use crate::app::{NotesApp, Screen};
+use crate::components::status::{priority_badge, status_badge};
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
 };
 use crate::components::{empty_hint, form_column, pane_left_width, section_card, wide_enough};
-use app_core::domain::clinical::{
-    Encounter, QUEUE_CALLED, QUEUE_COMPLETED, QUEUE_IN_PROGRESS, QUEUE_WAITING,
-};
+use app_core::domain::clinical::{Encounter, QUEUE_CALLED, QUEUE_IN_PROGRESS, QUEUE_WAITING};
 use uuid::Uuid;
 
 impl NotesApp {
+    /// Today's active queue entry for a patient, if already queued.
+    pub(crate) fn active_queue_entry(
+        &self,
+        patient_id: Uuid,
+    ) -> Option<app_core::domain::clinical::QueueEntryView> {
+        self.clinic
+            .queue
+            .iter()
+            .find(|v| {
+                v.entry.patient_id == patient_id
+                    && matches!(
+                        v.entry.status.as_str(),
+                        QUEUE_WAITING | QUEUE_CALLED | QUEUE_IN_PROGRESS
+                    )
+            })
+            .cloned()
+    }
+
     pub fn show_queue(&mut self, ui: &mut egui::Ui) {
         if !self.ensure_connected(ui) {
             return;
@@ -66,17 +83,35 @@ impl NotesApp {
             empty_hint(ui, "No patients in today's queue. Add a walk-in from Patients, or check in an appointment on the right.");
             return;
         }
-        let queue = self.clinic.queue.clone();
+        shared_ui::components::text_field(
+            ui,
+            &mut self.clinic.queue_filter,
+            "Filter by patient name or number…",
+            300.0,
+        );
+        ui.add_space(6.0);
+        let needle = self.clinic.queue_filter.trim().to_lowercase();
+        let queue: Vec<_> = self
+            .clinic
+            .queue
+            .iter()
+            .filter(|v| {
+                needle.is_empty()
+                    || v.patient_name.to_lowercase().contains(&needle)
+                    || v.patient_number.to_lowercase().contains(&needle)
+            })
+            .cloned()
+            .collect();
+        let selected_id = self.clinic.selected_queue_id;
         let mut select: Option<Uuid> = None;
         let mut start_id: Option<Uuid> = None;
-        let mut call_id: Option<Uuid> = None;
         let mut open_encounter: Option<Uuid> = None;
         data_table(ui)
-            .column(flex())
-            .column(fixed(84.0))
-            .column(fixed(118.0))
+            .column(flex().at_least(150.0))
+            .column(fixed(104.0))
+            .column(fixed(124.0))
             .column(fixed(64.0))
-            .column(fixed(168.0))
+            .column(fixed(96.0))
             .max_scroll_height(max_height)
             .header(HEADER_HEIGHT, |mut header| {
                 header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
@@ -92,7 +127,19 @@ impl NotesApp {
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(egui::RichText::new(&view.patient_name).strong());
+                                    let is_selected = selected_id == Some(entry.id);
+                                    let name_resp = ui
+                                        .selectable_label(
+                                            is_selected,
+                                            egui::RichText::new(&view.patient_name).strong(),
+                                        )
+                                        .on_hover_text(format!(
+                                            "{} · {} · {}",
+                                            view.patient_name, view.patient_number, entry.status
+                                        ));
+                                    if name_resp.clicked() {
+                                        select = Some(entry.id);
+                                    }
                                     ui.label(
                                         egui::RichText::new(&view.patient_number)
                                             .small()
@@ -103,12 +150,12 @@ impl NotesApp {
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.label(&entry.priority);
+                                priority_badge(ui, &entry.priority);
                             });
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.label(status_label(&entry.status));
+                                status_badge(ui, &entry.status);
                             });
                         });
                         row.col(|ui| {
@@ -118,43 +165,24 @@ impl NotesApp {
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    match entry.status.as_str() {
-                                        QUEUE_WAITING => {
-                                            if shared_ui::components::quiet_compact(ui, "Call")
-                                                .clicked()
-                                            {
-                                                call_id = Some(entry.id);
-                                            }
-                                            if shared_ui::components::primary_compact(ui, "Start")
-                                                .clicked()
-                                            {
-                                                start_id = Some(entry.id);
-                                            }
-                                        }
-                                        QUEUE_CALLED => {
-                                            if shared_ui::components::primary_compact(ui, "Start")
-                                                .clicked()
-                                            {
-                                                start_id = Some(entry.id);
-                                            }
-                                        }
-                                        QUEUE_IN_PROGRESS
-                                            if shared_ui::components::primary_compact(
-                                                ui, "Open",
-                                            )
-                                            .clicked() =>
+                                // One primary action per row; Call/Cancel
+                                // live in the side-pane details card.
+                                match entry.status.as_str() {
+                                    QUEUE_WAITING | QUEUE_CALLED => {
+                                        if shared_ui::components::primary_compact(ui, "Start")
+                                            .clicked()
                                         {
-                                            open_encounter = entry.encounter_id;
+                                            start_id = Some(entry.id);
                                         }
-                                        _ => {}
                                     }
-                                    if shared_ui::components::quiet_compact(ui, "Details").clicked()
+                                    QUEUE_IN_PROGRESS
+                                        if shared_ui::components::primary_compact(ui, "Open")
+                                            .clicked() =>
                                     {
-                                        select = Some(entry.id);
+                                        open_encounter = entry.encounter_id;
                                     }
-                                });
+                                    _ => {}
+                                }
                             });
                         });
                     });
@@ -162,9 +190,6 @@ impl NotesApp {
             });
         if let Some(id) = select {
             self.clinic.selected_queue_id = Some(id);
-        }
-        if let Some(id) = call_id {
-            self.queue_call(id);
         }
         if let Some(id) = start_id {
             // Handled by caller through selected entry start below:
@@ -209,7 +234,7 @@ impl NotesApp {
     fn queue_context(&mut self, ui: &mut egui::Ui) -> Option<Encounter> {
         let mut started: Option<Encounter> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
-            if let Some(patient) = &self.clinic.selected_patient {
+            if let Some(patient) = self.clinic.selected_patient.clone() {
                 section_card(ui, |ui| {
                     ui.label(shared_ui::components::semibold("Walk-in"));
                     ui.add_space(4.0);
@@ -221,6 +246,12 @@ impl NotesApp {
                     ui.add_space(8.0);
                     if shared_ui::components::primary_button(ui, "Add to today's queue").clicked() {
                         let id = patient.id;
+                        if let Some(view) = self.active_queue_entry(id) {
+                            self.clinic.selected_queue_id = Some(view.entry.id);
+                            self.status =
+                                "Patient is already in today's queue (selected below).".into();
+                            return;
+                        }
                         if let Some(adapter) = self.adapter.clone() {
                             match adapter.create_queue(&self.rt, id) {
                                 Ok(_) => {
@@ -305,17 +336,5 @@ impl NotesApp {
             }
             Err(message) => self.status = format!("Queue action failed: {message}"),
         }
-    }
-}
-
-fn status_label(status: &str) -> &str {
-    match status {
-        QUEUE_WAITING => "Waiting",
-        QUEUE_CALLED => "Called",
-        QUEUE_IN_PROGRESS => "In visit",
-        QUEUE_COMPLETED => "Completed",
-        "CANCELLED" => "Cancelled",
-        "NO_SHOW" => "No-show",
-        other => other,
     }
 }

@@ -3,7 +3,12 @@
 All notable changes to this starter are documented here. Versions are plain
 semver tags on `main` (`AGENTS.md`); in `0.x`, patch = fixes, minor = features.
 
-## 0.4.0
+## Unreleased — starting point (no tag yet)
+
+Imported from the Rust Desktop Starter as a clean history at version `0.0.0`.
+First tag will be cut when the product is ready.
+
+## 0.4.0 (starter)
 
 ### Added
 

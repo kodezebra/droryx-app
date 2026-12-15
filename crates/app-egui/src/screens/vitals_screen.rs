@@ -10,7 +10,7 @@ impl NotesApp {
         detail: &EncounterDetail,
         closed: bool,
     ) {
-        ui::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.label(ui::semibold("Vitals / triage"));
             ui.add_space(6.0);
             if let Some(latest) = detail.vitals.last() {

@@ -20,7 +20,7 @@ impl NotesApp {
         detail: &app_core::domain::clinical::EncounterDetail,
         closed: bool,
     ) {
-        shared_ui::components::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold("Clinical note (SOAP)"));
             ui.add_space(6.0);
             let mut sign_id: Option<Uuid> = None;
@@ -131,7 +131,7 @@ impl NotesApp {
         detail: &app_core::domain::clinical::EncounterDetail,
         closed: bool,
     ) {
-        shared_ui::components::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold("Diagnoses (ICD-10)"));
             ui.add_space(6.0);
             for diagnosis in &detail.diagnoses {

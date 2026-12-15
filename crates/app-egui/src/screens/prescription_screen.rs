@@ -11,7 +11,7 @@ impl NotesApp {
         detail: &app_core::domain::clinical::EncounterDetail,
         closed: bool,
     ) {
-        shared_ui::components::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold("Prescriptions"));
             ui.add_space(6.0);
             for rx in &detail.prescriptions {

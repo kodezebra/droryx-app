@@ -69,7 +69,30 @@ product-specific discipline on top.
   for decoration. Use the existing `theme.rs` palettes (the deepened
   accent exists because the raw orange fails AA for text).
 - Allergies/abnormal values are shown contextually where the action
-  happens (consultation, prescribing), not buried in settings.
+  happens (consultation Storyboard card with `danger` border tint,
+  inline `⚠` marker in Patients list).
+- **Cards**: Always use `components::section_card` (never raw
+  `shared_ui::components::card` directly) so every card in a stack
+  fills its container width uniformly.
+- **Tables**: Uniform single-line `44px` rows (`ROW_HEIGHT`), wrapped
+  inside `section_card` with `table_toolbar`. Truncate all text cells
+  via `text_cell` / `link_cell` with full values (including secondary
+  IDs, units, generics) in hover tooltips and detail panes. Right-align
+  numeric headers (`header_label_right`) and values (`number_cell`;
+  `warning` tint for low stock `<= 5`). Show `table_empty` when a
+  filter matches no rows.
+- **Hybrid row selection**: Make the primary identifier cell clickable
+  (`link_cell`) to select context, and keep explicit right-aligned
+  action buttons (`Details` / `Start` / `Open`) for primary actions.
+- **Workspace chrome**: Topbar owns the screen title (do not duplicate
+  `ui.heading` underneath). Side-by-side table panes use
+  `PANE_BREAKPOINT` (`1040.0`). Use focused tabs when a pane has
+  distinct tasks (e.g. Pharmacy `Stock` | `Add medicine` | `Receive
+  stock`). Pin the global primary action (`+ New Patient`) at the
+  bottom of the sidebar.
+- **Dashboard bento**: Asymmetric flow card + `2×2` KPI grid (soft
+  `accent_soft` peach wash on the `Alerts` card when non-zero) above
+  `Up next` and `Needs attention` semantic-dot feeds.
 
 ## Workflow
 

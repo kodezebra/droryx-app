@@ -73,7 +73,7 @@ impl NotesApp {
     /// Epic-Storyboard-style persistent patient context column.
     fn patient_storyboard(&mut self, ui: &mut egui::Ui, detail: &EncounterDetail) {
         let patient = &detail.patient;
-        ui::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.label(ui::semibold(patient.full_name()).size(20.0));
             ui.add_space(2.0);
             ui.label(&patient.patient_number);
@@ -93,21 +93,29 @@ impl NotesApp {
         ui.add_space(12.0);
         if let Some(allergies) = &patient.allergies {
             if !allergies.is_empty() {
-                ui::card(ui, |ui| {
-                    ui.label(
-                        egui::RichText::new("⚠ Allergies")
-                            .strong()
-                            .color(ui.visuals().error_fg_color),
-                    );
-                    ui.add_space(4.0);
-                    ui.label(allergies.clone());
-                });
+                let palette = shared_ui::theme::current(ui.ctx());
+                let inner = (ui.available_width() - 2.0 * SPACING.lg - 2.0).max(0.0);
+                egui::Frame::NONE
+                    .fill(palette.surface.into())
+                    .stroke(egui::Stroke::new(1.5, palette.danger))
+                    .corner_radius(egui::CornerRadius::same(shared_ui::tokens::RADII.md as u8))
+                    .inner_margin(egui::Margin::same(SPACING.lg as i8))
+                    .show(ui, |ui| {
+                        ui.set_width(inner);
+                        ui.label(
+                            egui::RichText::new("⚠ Allergies")
+                                .strong()
+                                .color(palette.danger),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(allergies.clone());
+                    });
                 ui.add_space(12.0);
             }
         }
         if let Some(chronic) = &patient.chronic_conditions {
             if !chronic.is_empty() {
-                ui::card(ui, |ui| {
+                crate::components::section_card(ui, |ui| {
                     ui.label(ui::semibold("Chronic conditions"));
                     ui.add_space(4.0);
                     ui.label(chronic.clone());
@@ -115,7 +123,7 @@ impl NotesApp {
                 ui.add_space(12.0);
             }
         }
-        ui::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.label(ui::semibold("Recent visits"));
             ui.add_space(6.0);
             if self.clinic.patient_encounters.is_empty() {
@@ -141,7 +149,7 @@ impl NotesApp {
 
     fn patient_summary_strip(&mut self, ui: &mut egui::Ui, detail: &EncounterDetail) {
         let patient = &detail.patient;
-        ui::card(ui, |ui| {
+        crate::components::section_card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(ui::semibold(patient.full_name()).size(18.0));
                 ui.label(&patient.patient_number);
@@ -170,17 +178,20 @@ impl NotesApp {
         egui::ScrollArea::vertical().show(ui, |ui| {
             crate::components::page(ui, 820.0, |ui| {
                 // Stage chips (athena-style encounter progress).
-                ui.horizontal_wrapped(|ui| {
-                    let has_vitals = !detail.vitals.is_empty();
-                    let has_signed = detail.notes.iter().any(|n| n.status == NOTE_SIGNED);
-                    let has_rx = !detail.prescriptions.is_empty();
-                    stage_chip(ui, "Triage done", has_vitals);
-                    stage_chip(ui, "Note signed", has_signed);
-                    stage_chip(ui, "Prescription sent", has_rx);
-                    stage_chip(ui, "Visit closed", closed);
-                    ui.add_space(8.0);
-                    ui.label(ui::semibold(&detail.encounter.encounter_number));
-                    status_badge(ui, &detail.encounter.status);
+                crate::components::section_card(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        let has_vitals = !detail.vitals.is_empty();
+                        let has_signed = detail.notes.iter().any(|n| n.status == NOTE_SIGNED);
+                        let has_rx = !detail.prescriptions.is_empty();
+                        stage_chip(ui, "Triage done", has_vitals);
+                        stage_chip(ui, "Note signed", has_signed);
+                        stage_chip(ui, "Prescription sent", has_rx);
+                        stage_chip(ui, "Visit closed", closed);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            status_badge(ui, &detail.encounter.status);
+                            ui.label(ui::semibold(&detail.encounter.encounter_number));
+                        });
+                    });
                 });
                 ui.add_space(12.0);
                 self.vitals_section(ui, detail, closed);

@@ -16,14 +16,12 @@ impl NotesApp {
     pub fn show_settings(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
             crate::components::page(ui, 880.0, |ui| {
-            ui.heading("Settings");
-            ui.add_space(4.0);
             ui.label(
                 "How this computer looks. Changes take effect immediately and are remembered.",
             );
             ui.add_space(12.0);
 
-            ui::card(ui, |ui| {
+            crate::components::section_card(ui, |ui| {
                 ui.label(ui::semibold("Appearance").size(shared_ui::tokens::TYPE.body));
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
@@ -66,7 +64,7 @@ impl NotesApp {
             });
 
             ui.add_space(16.0);
-            ui::card(ui, |ui| {
+            crate::components::section_card(ui, |ui| {
                 ui.label(ui::semibold("Your data").size(shared_ui::tokens::TYPE.body));
                 ui.add_space(6.0);
                 ui.label(

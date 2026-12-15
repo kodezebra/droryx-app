@@ -103,8 +103,26 @@ impl NotesApp {
                 {
                     self.screen = Screen::Settings;
                 }
-                let spare = (ui.available_height() - 20.0).max(8.0);
+                let spare = (ui.available_height() - 62.0).max(8.0);
                 ui.add_space(spare);
+                let cta_w = ui.available_width();
+                if ui
+                    .add_sized(
+                        [cta_w, 34.0],
+                        egui::Button::new(
+                            RichText::new("+ New Patient")
+                                .color(palette.accent_text)
+                                .strong(),
+                        )
+                        .fill(palette.accent)
+                        .corner_radius(egui::CornerRadius::same(shared_ui::tokens::RADII.sm as u8)),
+                    )
+                    .clicked()
+                {
+                    self.clinic.selected_patient = None;
+                    self.screen = Screen::Patients;
+                }
+                ui.add_space(SPACING.xs);
                 shared_ui::components::caption(ui, &self.device_name);
             });
         });

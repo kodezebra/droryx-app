@@ -1,11 +1,12 @@
 use crate::app::NotesApp;
 use crate::components::status::status_badge;
 use crate::components::table::{
-    cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
+    cell_pad, data_table, fixed, flex, header_label, header_label_right, link_cell, number_cell,
+    table_empty, table_toolbar, text_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
 use crate::components::{
     combo_field, empty_hint, field, form_column, form_grid_2, pane_left_width, section_card,
-    wide_enough,
+    wide_enough, PANE_BREAKPOINT,
 };
 use app_core::domain::billing::{PaymentInput, PAYMENT_METHODS};
 use uuid::Uuid;
@@ -15,9 +16,7 @@ impl NotesApp {
         if !self.ensure_connected(ui) {
             return;
         }
-        ui.heading("Billing");
-        ui.add_space(8.0);
-        if wide_enough(ui, 900.0) {
+        if wide_enough(ui, PANE_BREAKPOINT) {
             let left_w = pane_left_width(ui.available_width(), 540.0);
             egui_extras::StripBuilder::new(ui)
                 .size(egui_extras::Size::exact(left_w))
@@ -47,100 +46,113 @@ impl NotesApp {
     }
 
     fn invoices_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
-        ui.label(
-            shared_ui::components::semibold(format!("Invoices ({})", self.clinic.invoices.len()))
-                .size(18.0),
-        );
-        ui.add_space(6.0);
-        if self.clinic.invoices.is_empty() {
-            empty_hint(
-                ui,
-                "No invoices yet. Open one from a visit after dispensing.",
-            );
-            return;
-        }
-        shared_ui::components::text_field(
-            ui,
-            &mut self.clinic.invoice_filter,
-            "Filter by invoice number or patient…",
-            300.0,
-        );
-        ui.add_space(6.0);
-        let needle = self.clinic.invoice_filter.trim().to_lowercase();
-        let invoices: Vec<_> = self
-            .clinic
-            .invoices
-            .iter()
-            .filter(|inv| {
-                if needle.is_empty() {
-                    return true;
-                }
-                let name = self
-                    .clinic
-                    .patients
-                    .iter()
-                    .find(|p| p.id == inv.patient_id)
-                    .map(|p| p.full_name().to_lowercase())
-                    .unwrap_or_default();
-                inv.invoice_number.to_lowercase().contains(&needle) || name.contains(&needle)
-            })
-            .cloned()
-            .collect();
         let mut open_id: Option<Uuid> = None;
-        data_table(ui)
-            .column(fixed(132.0))
-            .column(flex())
-            .column(fixed(104.0))
-            .column(fixed(132.0))
-            .column(fixed(96.0))
-            .max_scroll_height(max_height)
-            .header(HEADER_HEIGHT, |mut header| {
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Invoice")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Total (UGX)")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Status")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "")));
-            })
-            .body(|mut body| {
-                for invoice in &invoices {
+        let selected_inv_id = self.clinic.selected_invoice.as_ref().map(|d| d.invoice.id);
+        let total = self.clinic.invoices.len();
+        section_card(ui, |ui| {
+            table_toolbar(
+                ui,
+                &format!("Invoices ({total})"),
+                &mut self.clinic.invoice_filter,
+                "Filter invoice or patient…",
+            );
+            if self.clinic.invoices.is_empty() {
+                empty_hint(
+                    ui,
+                    "No invoices yet. Open one from a visit after dispensing.",
+                );
+                return;
+            }
+            let needle = self.clinic.invoice_filter.trim().to_lowercase();
+            let invoices: Vec<_> = self
+                .clinic
+                .invoices
+                .iter()
+                .filter(|inv| {
+                    if needle.is_empty() {
+                        return true;
+                    }
                     let name = self
                         .clinic
                         .patients
                         .iter()
-                        .find(|p| p.id == invoice.patient_id)
-                        .map(|p| p.full_name())
-                        .unwrap_or_else(|| "Patient".to_string());
-                    body.row(ROW_HEIGHT, |mut row| {
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.label(egui::RichText::new(&invoice.invoice_number).strong());
+                        .find(|p| p.id == inv.patient_id)
+                        .map(|p| p.full_name().to_lowercase())
+                        .unwrap_or_default();
+                    inv.invoice_number.to_lowercase().contains(&needle) || name.contains(&needle)
+                })
+                .cloned()
+                .collect();
+            if invoices.is_empty() {
+                table_empty(ui, "No invoices match this filter.");
+                return;
+            }
+            data_table(ui)
+                .column(fixed(120.0))
+                .column(flex().at_least(140.0))
+                .column(fixed(104.0))
+                .column(fixed(112.0))
+                .column(fixed(84.0))
+                .max_scroll_height(max_height)
+                .header(HEADER_HEIGHT, |mut header| {
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Invoice")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label_right(ui, "Total (UGX)")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Status")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label_right(ui, "Action")));
+                })
+                .body(|mut body| {
+                    for invoice in &invoices {
+                        let name = self
+                            .clinic
+                            .patients
+                            .iter()
+                            .find(|p| p.id == invoice.patient_id)
+                            .map(|p| p.full_name())
+                            .unwrap_or_else(|| "Patient".to_string());
+                        let is_selected = selected_inv_id == Some(invoice.id);
+                        let tip = format!("{} · {}", invoice.invoice_number, name);
+                        body.row(ROW_HEIGHT, |mut row| {
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    if link_cell(ui, &invoice.invoice_number, is_selected, &tip) {
+                                        open_id = Some(invoice.id);
+                                    }
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    text_cell(ui, &name, false);
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    number_cell(ui, &invoice.total.to_string());
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    status_badge(ui, &invoice.status);
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if shared_ui::components::secondary_compact(ui, "Open")
+                                                .clicked()
+                                            {
+                                                open_id = Some(invoice.id);
+                                            }
+                                        },
+                                    );
+                                });
                             });
                         });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.label(&name);
-                            });
-                        });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                number_cell(ui, &invoice.total.to_string());
-                            });
-                        });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                status_badge(ui, &invoice.status);
-                            });
-                        });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                if shared_ui::components::secondary_compact(ui, "Open").clicked() {
-                                    open_id = Some(invoice.id);
-                                }
-                            });
-                        });
-                    });
-                }
-            });
+                    }
+                });
+        });
         if let Some(id) = open_id {
             self.open_invoice(id);
         }

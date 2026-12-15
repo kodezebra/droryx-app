@@ -96,6 +96,11 @@ pub fn format_receipt(year: &str, seq: u64) -> String {
     format!("RCP-{year}-{seq:05}")
 }
 
+/// `ACC-0001` — lifetime company/client account number.
+pub fn format_account(seq: u64) -> String {
+    format!("ACC-{seq:04}")
+}
+
 /// `RX-20261215-0005` — daily prescription number.
 pub fn format_prescription(date_basic: &str, seq: u64) -> String {
     format!("RX-{date_basic}-{seq:04}")
@@ -146,5 +151,6 @@ mod tests {
         assert_eq!(format_invoice("2026", 128), "INV-2026-00128");
         assert_eq!(format_receipt("2026", 10_000), "RCP-2026-10000");
         assert_eq!(format_prescription("20261215", 5), "RX-20261215-0005");
+        assert_eq!(format_account(1), "ACC-0001");
     }
 }

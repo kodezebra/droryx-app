@@ -26,6 +26,18 @@ pub fn routes() -> Router<AppState> {
             "/api/v1/invoices/{id}/payments",
             axum::routing::post(record_payment),
         )
+        .route(
+            "/api/v1/invoices/{id}/discount",
+            axum::routing::post(apply_discount),
+        )
+        .route(
+            "/api/v1/invoices/{id}/account",
+            axum::routing::post(assign_account),
+        )
+        .route(
+            "/api/v1/invoices/{id}/due-date",
+            axum::routing::post(set_due_date),
+        )
 }
 
 async fn ensure_invoice(
@@ -55,6 +67,45 @@ async fn get_invoice(
     Path(id): Path<Uuid>,
 ) -> Result<Json<InvoiceDetail>> {
     Ok(Json(state.clinic.billing.get_invoice(id)?))
+}
+
+async fn apply_discount(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<DiscountInput>,
+) -> Result<Json<InvoiceDetail>> {
+    Ok(Json(state.clinic.billing.apply_discount(
+        id,
+        input,
+        &device.device_id,
+    )?))
+}
+
+async fn assign_account(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AssignAccountInput>,
+) -> Result<Json<InvoiceDetail>> {
+    Ok(Json(state.clinic.billing.assign_invoice_account(
+        id,
+        input.billing_account_id,
+        &device.device_id,
+    )?))
+}
+
+async fn set_due_date(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<DueDateInput>,
+) -> Result<Json<InvoiceDetail>> {
+    Ok(Json(state.clinic.billing.set_due_date(
+        id,
+        input.due_date,
+        &device.device_id,
+    )?))
 }
 
 async fn record_payment(

@@ -51,7 +51,11 @@ pilot (step 3) passes.
 - [ ] **Printing:** receipts, invoices, prescription labels.
       Decide tech first (egui-native print vs PDF crate) — spike,
       then implement cashier-first.
-- [ ] **Laboratory:** migration 0008 (test catalogue, requests,
+- [ ] **Simple payments:** flat discounts, due dates, company house
+      accounts with FIFO lump sums (migration 0008; branch
+      `feat/simple-payments`, verify then merge).
+- [ ] **Laboratory:** migration 0009 (0008 taken by simple payments;
+      test catalogue, requests,
       samples, results, verification status), orders from encounter,
       results back into patient record, lab charges into billing,
       Lab workspace screen, dashboard pending-results count.

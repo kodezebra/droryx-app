@@ -29,6 +29,35 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("migrations/0005_pharmacy.sql"))?;
     conn.execute_batch(include_str!("migrations/0006_billing.sql"))?;
     conn.execute_batch(include_str!("migrations/0007_audit.sql"))?;
+    conn.execute_batch(include_str!("migrations/0008_accounts_and_discounts.sql"))?;
+    // Columns on pre-existing tables (0008): ALTER is not idempotent,
+    // so add each only when PRAGMA shows it missing. Table/column
+    // names here are compile-time constants, never user input.
+    add_column_if_missing(conn, "patients", "billing_account_id")?;
+    add_column_if_missing(conn, "invoices", "discount_reason")?;
+    add_column_if_missing(conn, "invoices", "billing_account_id")?;
+    add_column_if_missing(conn, "invoices", "due_date")?;
+    add_column_if_missing(conn, "payments", "account_payment_id")?;
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_invoices_account
+             ON invoices (billing_account_id, created_at);
+         CREATE INDEX IF NOT EXISTS idx_invoices_due_date
+             ON invoices (due_date);
+         CREATE INDEX IF NOT EXISTS idx_payments_account_payment
+             ON payments (account_payment_id);",
+    )?;
     lan_net::registry::init_devices(conn)?;
+    Ok(())
+}
+
+/// `ALTER TABLE … ADD COLUMN` unless the column already exists.
+fn add_column_if_missing(conn: &Connection, table: &str, column: &str) -> Result<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<std::result::Result<_, _>>()?;
+    if !names.iter().any(|n| n == column) {
+        conn.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} TEXT"), [])?;
+    }
     Ok(())
 }

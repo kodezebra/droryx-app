@@ -114,6 +114,7 @@ mod tests {
             allergies: None,
             blood_group: Some("O+".into()),
             chronic_conditions: None,
+            billing_account_id: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         }

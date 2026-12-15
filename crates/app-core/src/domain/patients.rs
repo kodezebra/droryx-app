@@ -24,6 +24,10 @@ pub struct Patient {
     pub allergies: Option<String>,
     pub blood_group: Option<String>,
     pub chronic_conditions: Option<String>,
+    /// Default company/client account for this patient's visits,
+    /// if the patient belongs to one (staff dependants, school…).
+    #[serde(default)]
+    pub billing_account_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -51,6 +55,8 @@ pub struct PatientInput {
     pub blood_group: Option<String>,
     #[serde(default)]
     pub chronic_conditions: Option<String>,
+    #[serde(default)]
+    pub billing_account_id: Option<Uuid>,
 }
 
 fn clean(value: &Option<String>, field: &str, max: usize) -> Result<Option<String>> {
@@ -117,6 +123,8 @@ pub fn validate(input: &PatientInput) -> Result<PatientInput> {
         allergies: clean(&input.allergies, "allergies", 500)?,
         blood_group: blood.map(|g| g.to_uppercase()),
         chronic_conditions: clean(&input.chronic_conditions, "chronic conditions", 500)?,
+        // Existence/activity is checked by the service (needs the DB).
+        billing_account_id: input.billing_account_id,
     })
 }
 

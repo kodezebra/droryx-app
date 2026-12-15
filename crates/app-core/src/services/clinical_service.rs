@@ -278,13 +278,16 @@ impl ClinicalService {
                 "SELECT COUNT(*) FROM queue_entries WHERE queue_date = ?1 AND status = 'WAITING'",
                 &t,
             )?,
+            // started_at is stored UTC; compare on the clinic-local
+            // calendar day (localtime), not the UTC date part.
             in_progress_today: count(
                 "SELECT COUNT(*) FROM encounters WHERE status = 'IN_PROGRESS' \
-                 AND substr(started_at, 1, 10) = ?1",
+                 AND substr(datetime(started_at, 'localtime'), 1, 10) = ?1",
                 &t,
             )?,
             encounters_today: count(
-                "SELECT COUNT(*) FROM encounters WHERE substr(started_at, 1, 10) = ?1",
+                "SELECT COUNT(*) FROM encounters \
+                 WHERE substr(datetime(started_at, 'localtime'), 1, 10) = ?1",
                 &t,
             )?,
             pending_prescriptions: count(

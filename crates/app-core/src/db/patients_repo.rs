@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 const COLUMNS: &str = "id, patient_number, first_name, middle_name, last_name, sex, \
     date_of_birth, phone, address, next_of_kin, next_of_kin_phone, allergies, \
-    blood_group, chronic_conditions, created_at, updated_at";
+    blood_group, chronic_conditions, created_at, updated_at, billing_account_id";
 
 fn row_to_patient(row: &rusqlite::Row<'_>) -> rusqlite::Result<Patient> {
     Ok(Patient {
@@ -26,12 +26,15 @@ fn row_to_patient(row: &rusqlite::Row<'_>) -> rusqlite::Result<Patient> {
         chronic_conditions: row.get(13)?,
         created_at: parse_time(row.get(14)?),
         updated_at: parse_time(row.get(15)?),
+        billing_account_id: row
+            .get::<_, Option<String>>(16)?
+            .and_then(|s| Uuid::parse_str(&s).ok()),
     })
 }
 
 pub fn insert(conn: &Connection, patient: &Patient) -> Result<()> {
     conn.execute(
-        &format!("INSERT INTO patients ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"),
+        &format!("INSERT INTO patients ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)"),
         params![
             patient.id.to_string(),
             patient.patient_number,
@@ -49,6 +52,7 @@ pub fn insert(conn: &Connection, patient: &Patient) -> Result<()> {
             patient.chronic_conditions,
             patient.created_at.to_rfc3339(),
             patient.updated_at.to_rfc3339(),
+            patient.billing_account_id.map(|u| u.to_string()),
         ],
     )?;
     Ok(())
@@ -108,7 +112,7 @@ pub fn update(conn: &Connection, patient: &Patient) -> Result<bool> {
         "UPDATE patients SET first_name = ?2, middle_name = ?3, last_name = ?4, sex = ?5, \
          date_of_birth = ?6, phone = ?7, address = ?8, next_of_kin = ?9, \
          next_of_kin_phone = ?10, allergies = ?11, blood_group = ?12, \
-         chronic_conditions = ?13, updated_at = ?14 WHERE id = ?1",
+         chronic_conditions = ?13, updated_at = ?14, billing_account_id = ?15 WHERE id = ?1",
         params![
             patient.id.to_string(),
             patient.first_name,
@@ -124,6 +128,7 @@ pub fn update(conn: &Connection, patient: &Patient) -> Result<bool> {
             patient.blood_group,
             patient.chronic_conditions,
             patient.updated_at.to_rfc3339(),
+            patient.billing_account_id.map(|u| u.to_string()),
         ],
     )?;
     Ok(changed > 0)

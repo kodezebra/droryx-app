@@ -1,3 +1,4 @@
+pub mod accounts_repo;
 pub mod billing_repo;
 pub mod connection;
 pub mod patients_repo;

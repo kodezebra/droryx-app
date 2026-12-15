@@ -1,6 +1,7 @@
 //! Clinic UI state: cached server data plus form contents for every
 //! workspace. Kept out of `app.rs` so the app struct stays wiring-only.
 
+use app_core::domain::accounts::AccountSummary;
 use app_core::domain::billing::{Invoice, InvoiceDetail};
 use app_core::domain::clinical::{
     Appointment, DashboardSummary, Encounter, EncounterDetail, QueueEntryView,
@@ -29,6 +30,10 @@ pub struct ClinicUi {
     pub medicines: Vec<MedicineStock>,
     pub pending_rx: Vec<PrescriptionView>,
     pub invoices: Vec<Invoice>,
+    pub accounts: Vec<AccountSummary>,
+    pub selected_account_id: Option<Uuid>,
+    pub editing_account_id: Option<Uuid>,
+    pub account_invoices: Vec<InvoiceDetail>,
 
     pub selected_queue_id: Option<Uuid>,
     pub selected_patient: Option<Patient>,
@@ -50,6 +55,7 @@ pub struct ClinicUi {
     pub p_allergies: String,
     pub p_blood: String,
     pub p_chronic: String,
+    pub p_billing_account: Option<Uuid>,
 
     // Appointment form (for the selected patient).
     pub appt_date: String,
@@ -115,6 +121,31 @@ pub struct ClinicUi {
     /// of the same click cannot double-pay, but a new entry gets a new key.
     pub pay_idempotency_key: Option<String>,
     pub pay_key_amount: String,
+    /// Synced from the open invoice (discount / due date / company).
+    pub pay_discount: String,
+    pub pay_discount_reason: String,
+    pub pay_due_date: String,
+    pub pay_bill_account: Option<Uuid>,
+    /// ""/"ALL" | UNPAID | PARTIALLY_PAID | PAID | OVERDUE.
+    pub invoice_status_filter: String,
+
+    // Company account form + lump-sum payment + statement range.
+    pub acct_filter: String,
+    pub acct_name: String,
+    pub acct_type: String,
+    pub acct_contact: String,
+    pub acct_phone: String,
+    pub acct_terms: String,
+    pub acct_terms_days: String,
+    pub acct_notes: String,
+    pub acct_active: String,
+    pub acct_pay_amount: String,
+    pub acct_pay_method: String,
+    pub acct_pay_reference: String,
+    pub acct_pay_idempotency_key: Option<String>,
+    pub acct_pay_key_sig: String,
+    pub stmt_from: String,
+    pub stmt_to: String,
 
     // Local list filters (instant, client-side).
     pub queue_filter: String,
@@ -125,6 +156,9 @@ pub struct ClinicUi {
     pub dob_picker: crate::components::date_picker::DateFieldState,
     pub appt_picker: crate::components::date_picker::DateFieldState,
     pub expiry_picker: crate::components::date_picker::DateFieldState,
+    pub pay_due_picker: crate::components::date_picker::DateFieldState,
+    pub stmt_from_picker: crate::components::date_picker::DateFieldState,
+    pub stmt_to_picker: crate::components::date_picker::DateFieldState,
     pub appt_time_picker: crate::components::time_picker::TimeFieldState,
 }
 

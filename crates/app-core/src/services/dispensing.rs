@@ -178,6 +178,11 @@ impl super::pharmacy_service::PharmacyService {
                     total,
                     &status_for(total, paid),
                 )?;
+                // New charges on a company-billed invoice may be
+                // covered by earlier unallocated company credit.
+                if let Some(account_id) = invoice.billing_account_id {
+                    super::accounts_service::apply_unallocated_credit(&tx, account_id, actor)?;
+                }
             }
         }
 

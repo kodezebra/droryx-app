@@ -2,7 +2,9 @@
 //! for the transport pattern and the patient/visit methods).
 
 use super::adapter::{ClinicAdapter, ACTOR};
-use app_core::domain::billing::{Invoice, InvoiceDetail, Payment, PaymentInput};
+use app_core::domain::billing::{
+    AssignAccountInput, DiscountInput, DueDateInput, Invoice, InvoiceDetail, Payment, PaymentInput,
+};
 use app_core::domain::pharmacy::{
     CreatePrescriptionInput, DispenseInput, DispenseResult, Medicine, MedicineInput, MedicineStock,
     Prescription, PrescriptionView, ReceiveStockInput, StockBatch,
@@ -137,6 +139,73 @@ impl ClinicAdapter {
             Self::Local(s) => s.billing.get_invoice(invoice_id).map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.get_json(&format!("/api/v1/invoices/{invoice_id}")))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn apply_discount(
+        &self,
+        rt: &Runtime,
+        invoice_id: Uuid,
+        input: DiscountInput,
+    ) -> Result<InvoiceDetail, String> {
+        match self {
+            Self::Local(s) => s
+                .billing
+                .apply_discount(invoice_id, input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/invoices/{invoice_id}/discount"),
+                    &input,
+                    None,
+                ))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn assign_invoice_account(
+        &self,
+        rt: &Runtime,
+        invoice_id: Uuid,
+        account_id: Option<Uuid>,
+    ) -> Result<InvoiceDetail, String> {
+        let input = AssignAccountInput {
+            billing_account_id: account_id,
+        };
+        match self {
+            Self::Local(s) => s
+                .billing
+                .assign_invoice_account(invoice_id, account_id, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/invoices/{invoice_id}/account"),
+                    &input,
+                    None,
+                ))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn set_invoice_due_date(
+        &self,
+        rt: &Runtime,
+        invoice_id: Uuid,
+        due_date: Option<String>,
+    ) -> Result<InvoiceDetail, String> {
+        let input = DueDateInput { due_date };
+        match self {
+            Self::Local(s) => s
+                .billing
+                .set_due_date(invoice_id, input.due_date, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/invoices/{invoice_id}/due-date"),
+                    &input,
+                    None,
+                ))
                 .map_err(|e| e.to_string()),
         }
     }

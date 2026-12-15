@@ -15,6 +15,7 @@ impl NotesApp {
 
     pub fn show_settings(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
+            crate::components::page(ui, 880.0, |ui| {
             ui.heading("Settings");
             ui.add_space(4.0);
             ui.label(
@@ -137,6 +138,7 @@ impl NotesApp {
                          Export still works here through the connection.",
                     );
                 }
+            });
             });
         });
     }

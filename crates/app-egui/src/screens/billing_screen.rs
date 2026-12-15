@@ -2,7 +2,10 @@ use crate::app::NotesApp;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
-use crate::components::{combo_field, empty_hint, field, pane_left_width, wide_enough};
+use crate::components::{
+    combo_field, empty_hint, field, form_column, form_grid_2, pane_left_width, section_card,
+    wide_enough,
+};
 use app_core::domain::billing::{PaymentInput, PAYMENT_METHODS};
 use uuid::Uuid;
 
@@ -133,7 +136,7 @@ impl NotesApp {
                 );
                 return;
             };
-            shared_ui::components::card(ui, |ui| {
+            section_card(ui, |ui| {
                 ui.label(
                     shared_ui::components::semibold(format!(
                         "{} — {} UGX outstanding",
@@ -183,37 +186,41 @@ impl NotesApp {
 
             if detail.invoice.status != "PAID" {
                 ui.add_space(12.0);
-                shared_ui::components::card(ui, |ui| {
+                section_card(ui, |ui| {
                     ui.label(shared_ui::components::semibold("Record payment"));
                     ui.add_space(10.0);
-                    field(
-                        ui,
-                        "Amount (UGX)",
-                        &mut self.clinic.pay_amount,
-                        "Whole shillings",
-                        true,
-                    );
-                    ui.add_space(10.0);
-                    combo_field(
-                        ui,
-                        "Method",
-                        &mut self.clinic.pay_method,
-                        &PAYMENT_METHODS,
-                        "pay_method",
-                    );
-                    ui.add_space(10.0);
-                    field(
-                        ui,
-                        "Reference",
-                        &mut self.clinic.pay_reference,
-                        "e.g. MoMo transaction id (optional)",
-                        false,
-                    );
-                    ui.add_space(14.0);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if shared_ui::components::primary_button(ui, "Record payment").clicked() {
-                            self.record_payment(detail.invoice.id);
-                        }
+                    form_column(ui, 480.0, |ui| {
+                        form_grid_2(ui, |cols| {
+                            field(
+                                &mut cols[0],
+                                "Amount (UGX)",
+                                &mut self.clinic.pay_amount,
+                                "Whole shillings",
+                                true,
+                            );
+                            combo_field(
+                                &mut cols[1],
+                                "Method",
+                                &mut self.clinic.pay_method,
+                                &PAYMENT_METHODS,
+                                "pay_method",
+                            );
+                        });
+                        ui.add_space(10.0);
+                        field(
+                            ui,
+                            "Reference",
+                            &mut self.clinic.pay_reference,
+                            "e.g. MoMo transaction id (optional)",
+                            false,
+                        );
+                        ui.add_space(14.0);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if shared_ui::components::primary_button(ui, "Record payment").clicked()
+                            {
+                                self.record_payment(detail.invoice.id);
+                            }
+                        });
                     });
                 });
             }

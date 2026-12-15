@@ -26,31 +26,21 @@ impl NotesApp {
                 empty_hint(ui, "No clinic data yet. Register a patient to begin.");
                 return;
             };
+            // Equal-width stat cards: the row width is split evenly
+            // (clamped), so every card matches its neighbours.
+            let stat_w = ((ui.available_width() - 36.0) / 4.0).clamp(150.0, 240.0);
             ui.horizontal_wrapped(|ui| {
-                shared_ui::components::stat_card(
-                    ui,
-                    "Waiting",
-                    &summary.waiting_today.to_string(),
-                    None,
-                );
-                shared_ui::components::stat_card(
-                    ui,
-                    "In consultation",
-                    &summary.in_progress_today.to_string(),
-                    None,
-                );
-                shared_ui::components::stat_card(
-                    ui,
-                    "Visits today",
-                    &summary.encounters_today.to_string(),
-                    None,
-                );
-                shared_ui::components::stat_card(
-                    ui,
-                    "Outstanding (UGX)",
-                    &summary.outstanding_ugx.to_string(),
-                    None,
-                );
+                for (label, value) in [
+                    ("Waiting", summary.waiting_today.to_string()),
+                    ("In consultation", summary.in_progress_today.to_string()),
+                    ("Visits today", summary.encounters_today.to_string()),
+                    ("Outstanding (UGX)", summary.outstanding_ugx.to_string()),
+                ] {
+                    ui.vertical(|ui| {
+                        ui.set_width(stat_w);
+                        shared_ui::components::stat_card(ui, label, &value, None);
+                    });
+                }
             });
             ui.add_space(16.0);
             ui.label(shared_ui::components::semibold("Needs attention").size(18.0));

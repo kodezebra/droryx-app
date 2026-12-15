@@ -2,7 +2,7 @@ use crate::app::NotesApp;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
-use crate::components::{empty_hint, pane_left_width, wide_enough};
+use crate::components::{empty_hint, pane_left_width, section_card, wide_enough};
 use app_core::domain::pharmacy::{MedicineInput, ReceiveStockInput};
 use uuid::Uuid;
 
@@ -52,13 +52,15 @@ impl NotesApp {
                 });
         } else {
             egui::ScrollArea::vertical().show(ui, |ui| {
-                self.pending_section(ui);
-                ui.add_space(16.0);
-                self.stock_table(ui, 260.0);
-                ui.add_space(16.0);
-                self.medicine_form(ui);
-                ui.add_space(16.0);
-                self.receive_form(ui);
+                crate::components::page(ui, 760.0, |ui| {
+                    self.pending_section(ui);
+                    ui.add_space(16.0);
+                    self.stock_table(ui, 260.0);
+                    ui.add_space(16.0);
+                    self.medicine_form(ui);
+                    ui.add_space(16.0);
+                    self.receive_form(ui);
+                });
             });
         }
     }
@@ -77,7 +79,7 @@ impl NotesApp {
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             for view in &pending {
-                shared_ui::components::card(ui, |ui| {
+                section_card(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(&view.patient_name).strong());
                         ui.label(&view.patient_number);

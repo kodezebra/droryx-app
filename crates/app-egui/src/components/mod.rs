@@ -3,6 +3,37 @@ pub mod table;
 use shared_ui::components as ui;
 use shared_ui::tokens::SPACING;
 
+/// A card whose width is determined by its container: it always
+/// fills the container's inner width (same width for every card in
+/// the same vertical stack), never sizes to its content. Use this
+/// for every clinic section card instead of calling `shared_ui`'s
+/// card directly, so widths stay uniform within a layout.
+pub fn section_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = ui.available_width();
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        ui::card(ui, add)
+    })
+    .inner
+}
+
+/// Constrain content to a left-aligned column of at most `max_width`
+/// inside its container (form fields and reading text never stretch
+/// to the full card/pane width on wide windows). The column is as
+/// wide as the container when the container is narrower.
+pub fn form_column<R>(
+    ui: &mut egui::Ui,
+    max_width: f32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let width = max_width.min(ui.available_width());
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        add(ui)
+    })
+    .inner
+}
+
 /// Legacy horizontal label+field (Network screen compact rows).
 /// New clinic forms use [`field`] (label above) instead.
 pub fn label_row(ui: &mut egui::Ui, label: &str, value: &mut String) -> egui::Response {

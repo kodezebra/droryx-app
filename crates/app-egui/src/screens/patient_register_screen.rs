@@ -1,5 +1,5 @@
 use crate::app::NotesApp;
-use crate::components::{combo_field, field, form_grid_2};
+use crate::components::{combo_field, field, form_column, form_grid_2, section_card};
 use app_core::domain::patients::{PatientInput, BLOOD_GROUPS};
 use uuid::Uuid;
 
@@ -15,7 +15,7 @@ fn opt(text: &str) -> Option<String> {
 impl NotesApp {
     pub(crate) fn patient_register_form(&mut self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            shared_ui::components::card(ui, |ui| {
+            section_card(ui, |ui| {
                 ui.label(shared_ui::components::semibold("Register patient").size(18.0));
                 ui.add_space(2.0);
                 shared_ui::components::caption(
@@ -23,6 +23,7 @@ impl NotesApp {
                     "Only first name, last name and sex are required. Everything else can be completed later.",
                 );
                 ui.add_space(10.0);
+                form_column(ui, 680.0, |ui| {
                 form_grid_2(ui, |cols| {
                     field(&mut cols[0], "First name", &mut self.clinic.p_first, "e.g. Jane", true);
                     field(&mut cols[0], "Middle name", &mut self.clinic.p_middle, "Optional", false);
@@ -54,6 +55,7 @@ impl NotesApp {
                     if shared_ui::components::primary_button(ui, "Register patient").clicked() {
                         self.register_patient();
                     }
+                });
                 });
             });
         });

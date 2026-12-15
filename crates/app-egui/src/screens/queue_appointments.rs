@@ -1,9 +1,10 @@
 use crate::app::NotesApp;
+use crate::components::section_card;
 use uuid::Uuid;
 
 impl NotesApp {
     pub(crate) fn appointments_section(&mut self, ui: &mut egui::Ui) {
-        shared_ui::components::card(ui, |ui| {
+        section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold(
                 "Today's booked appointments",
             ));

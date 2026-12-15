@@ -2,7 +2,9 @@ use crate::app::{NotesApp, Screen};
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
 };
-use crate::components::{empty_hint, field, form_grid_2, pane_left_width, wide_enough};
+use crate::components::{
+    empty_hint, field, form_column, form_grid_2, pane_left_width, section_card, wide_enough,
+};
 use app_core::domain::clinical::AppointmentInput;
 use app_core::domain::patients::Patient;
 use uuid::Uuid;
@@ -175,7 +177,7 @@ impl NotesApp {
         };
         let mut open_visit: Option<Uuid> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
-            shared_ui::components::card(ui, |ui| {
+            section_card(ui, |ui| {
                 ui.label(
                     shared_ui::components::semibold(format!(
                         "{} · {}",
@@ -228,40 +230,42 @@ impl NotesApp {
             });
             ui.add_space(12.0);
 
-            shared_ui::components::card(ui, |ui| {
+            section_card(ui, |ui| {
                 ui.label(shared_ui::components::semibold("Book appointment"));
                 ui.add_space(8.0);
-                form_grid_2(ui, |cols| {
-                    field(
-                        &mut cols[0],
-                        "Date",
-                        &mut self.clinic.appt_date,
-                        "YYYY-MM-DD",
-                        true,
-                    );
-                    field(
-                        &mut cols[0],
-                        "Time",
-                        &mut self.clinic.appt_time,
-                        "HH:MM (optional)",
-                        false,
-                    );
-                    field(
-                        &mut cols[1],
-                        "Reason",
-                        &mut self.clinic.appt_reason,
-                        "Optional",
-                        false,
-                    );
+                form_column(ui, 560.0, |ui| {
+                    form_grid_2(ui, |cols| {
+                        field(
+                            &mut cols[0],
+                            "Date",
+                            &mut self.clinic.appt_date,
+                            "YYYY-MM-DD",
+                            true,
+                        );
+                        field(
+                            &mut cols[0],
+                            "Time",
+                            &mut self.clinic.appt_time,
+                            "HH:MM (optional)",
+                            false,
+                        );
+                        field(
+                            &mut cols[1],
+                            "Reason",
+                            &mut self.clinic.appt_reason,
+                            "Optional",
+                            false,
+                        );
+                    });
+                    ui.add_space(8.0);
+                    if shared_ui::components::secondary_button(ui, "Book appointment").clicked() {
+                        self.book_appointment(patient.id);
+                    }
                 });
-                ui.add_space(8.0);
-                if shared_ui::components::secondary_button(ui, "Book appointment").clicked() {
-                    self.book_appointment(patient.id);
-                }
             });
             ui.add_space(12.0);
 
-            shared_ui::components::card(ui, |ui| {
+            section_card(ui, |ui| {
                 ui.label(shared_ui::components::semibold("Visits"));
                 ui.add_space(6.0);
                 if self.clinic.patient_encounters.is_empty() {

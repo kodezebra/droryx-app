@@ -167,37 +167,39 @@ impl NotesApp {
     fn consultation_work(&mut self, ui: &mut egui::Ui, detail: &EncounterDetail) {
         let closed = detail.encounter.status == ENCOUNTER_CLOSED;
         egui::ScrollArea::vertical().show(ui, |ui| {
-            // Stage chips (athena-style encounter progress).
-            ui.horizontal_wrapped(|ui| {
-                let has_vitals = !detail.vitals.is_empty();
-                let has_signed = detail.notes.iter().any(|n| n.status == NOTE_SIGNED);
-                let has_rx = !detail.prescriptions.is_empty();
-                stage_chip(ui, "Triage done", has_vitals);
-                stage_chip(ui, "Note signed", has_signed);
-                stage_chip(ui, "Prescription sent", has_rx);
-                stage_chip(ui, "Visit closed", closed);
-                ui.add_space(8.0);
-                ui.label(ui::semibold(&detail.encounter.encounter_number));
-                ui.label(&detail.encounter.status);
-            });
-            ui.add_space(12.0);
-            self.vitals_section(ui, detail, closed);
-            ui.add_space(12.0);
-            self.notes_section(ui, detail, closed);
-            ui.add_space(12.0);
-            self.diagnoses_section(ui, detail, closed);
-            ui.add_space(12.0);
-            self.prescription_section(ui, detail, closed);
-            if !closed {
-                ui.add_space(16.0);
-                if ui::primary_button(ui, "Close visit").clicked() {
-                    self.close_current_encounter();
+            crate::components::page(ui, 820.0, |ui| {
+                // Stage chips (athena-style encounter progress).
+                ui.horizontal_wrapped(|ui| {
+                    let has_vitals = !detail.vitals.is_empty();
+                    let has_signed = detail.notes.iter().any(|n| n.status == NOTE_SIGNED);
+                    let has_rx = !detail.prescriptions.is_empty();
+                    stage_chip(ui, "Triage done", has_vitals);
+                    stage_chip(ui, "Note signed", has_signed);
+                    stage_chip(ui, "Prescription sent", has_rx);
+                    stage_chip(ui, "Visit closed", closed);
+                    ui.add_space(8.0);
+                    ui.label(ui::semibold(&detail.encounter.encounter_number));
+                    ui.label(&detail.encounter.status);
+                });
+                ui.add_space(12.0);
+                self.vitals_section(ui, detail, closed);
+                ui.add_space(12.0);
+                self.notes_section(ui, detail, closed);
+                ui.add_space(12.0);
+                self.diagnoses_section(ui, detail, closed);
+                ui.add_space(12.0);
+                self.prescription_section(ui, detail, closed);
+                if !closed {
+                    ui.add_space(16.0);
+                    if ui::primary_button(ui, "Close visit").clicked() {
+                        self.close_current_encounter();
+                    }
+                    ui::caption(
+                        ui,
+                        "Closing requires a signed note. Signed notes cannot be edited afterwards.",
+                    );
                 }
-                ui::caption(
-                    ui,
-                    "Closing requires a signed note. Signed notes cannot be edited afterwards.",
-                );
-            }
+            });
         });
     }
 

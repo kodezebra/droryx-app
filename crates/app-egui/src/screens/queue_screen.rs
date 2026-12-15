@@ -2,7 +2,7 @@ use crate::app::{NotesApp, Screen};
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
 };
-use crate::components::{empty_hint, pane_left_width, wide_enough};
+use crate::components::{empty_hint, form_column, pane_left_width, section_card, wide_enough};
 use app_core::domain::clinical::{
     Encounter, QUEUE_CALLED, QUEUE_COMPLETED, QUEUE_IN_PROGRESS, QUEUE_WAITING,
 };
@@ -41,7 +41,9 @@ impl NotesApp {
         } else {
             self.queue_table(ui, 320.0);
             ui.add_space(12.0);
-            started = self.queue_context(ui);
+            form_column(ui, 640.0, |ui| {
+                started = self.queue_context(ui);
+            });
         }
         if let Some(encounter) = started {
             self.clinic.selected_encounter_id = Some(encounter.id);
@@ -208,7 +210,7 @@ impl NotesApp {
         let mut started: Option<Encounter> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
             if let Some(patient) = &self.clinic.selected_patient {
-                shared_ui::components::card(ui, |ui| {
+                section_card(ui, |ui| {
                     ui.label(shared_ui::components::semibold("Walk-in"));
                     ui.add_space(4.0);
                     ui.label(format!(
@@ -239,7 +241,7 @@ impl NotesApp {
                 .clinic
                 .selected_queue_id
                 .and_then(|id| self.clinic.queue.iter().find(|v| v.entry.id == id).cloned());
-            shared_ui::components::card(ui, |ui| {
+            section_card(ui, |ui| {
                 ui.label(shared_ui::components::semibold("Selected patient"));
                 ui.add_space(6.0);
                 match &selected {

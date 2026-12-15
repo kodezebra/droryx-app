@@ -1,0 +1,147 @@
+//! Clinic UI state: cached server data plus form contents for every
+//! workspace. Kept out of `app.rs` so the app struct stays wiring-only.
+
+use app_core::domain::billing::{Invoice, InvoiceDetail};
+use app_core::domain::clinical::{
+    Appointment, DashboardSummary, Encounter, EncounterDetail, QueueEntryView,
+};
+use app_core::domain::patients::Patient;
+use app_core::domain::pharmacy::{MedicineStock, PrescriptionItemInput, PrescriptionView};
+use uuid::Uuid;
+
+#[derive(Default)]
+pub struct ClinicUi {
+    // Cached server data (refreshed by `load_clinic` / background poll).
+    pub patients: Vec<Patient>,
+    pub patient_search: String,
+    pub queue: Vec<QueueEntryView>,
+    pub appointments: Vec<Appointment>,
+    pub dashboard: Option<DashboardSummary>,
+    pub medicines: Vec<MedicineStock>,
+    pub pending_rx: Vec<PrescriptionView>,
+    pub invoices: Vec<Invoice>,
+
+    pub selected_patient: Option<Patient>,
+    pub patient_encounters: Vec<Encounter>,
+    pub selected_encounter_id: Option<Uuid>,
+    pub encounter_detail: Option<EncounterDetail>,
+    pub selected_invoice: Option<InvoiceDetail>,
+
+    // Patient registration form.
+    pub p_first: String,
+    pub p_middle: String,
+    pub p_last: String,
+    pub p_sex: String,
+    pub p_dob: String,
+    pub p_phone: String,
+    pub p_address: String,
+    pub p_next_kin: String,
+    pub p_next_phone: String,
+    pub p_allergies: String,
+    pub p_blood: String,
+    pub p_chronic: String,
+
+    // Appointment form (for the selected patient).
+    pub appt_date: String,
+    pub appt_time: String,
+    pub appt_reason: String,
+
+    // Vitals form (strings; parsed on submit).
+    pub v_temp: String,
+    pub v_bp_sys: String,
+    pub v_bp_dia: String,
+    pub v_pulse: String,
+    pub v_rr: String,
+    pub v_spo2: String,
+    pub v_weight: String,
+    pub v_height: String,
+    pub v_glucose: String,
+    pub v_pain: String,
+
+    // SOAP note form.
+    pub n_subjective: String,
+    pub n_objective: String,
+    pub n_assessment: String,
+    pub n_plan: String,
+
+    // Diagnosis form.
+    pub d_code: String,
+    pub d_description: String,
+    pub d_primary: bool,
+
+    // Prescription form.
+    pub rx_medicine_id: Option<Uuid>,
+    pub rx_dose: String,
+    pub rx_route: String,
+    pub rx_frequency: String,
+    pub rx_duration: String,
+    pub rx_qty: String,
+    pub rx_instructions: String,
+    pub rx_items: Vec<PrescriptionItemInput>,
+
+    // Medicine catalogue form.
+    pub m_code: String,
+    pub m_name: String,
+    pub m_generic: String,
+    pub m_strength: String,
+    pub m_form: String,
+    pub m_unit: String,
+
+    // Receive-stock form.
+    pub s_medicine_id: Option<Uuid>,
+    pub s_batch: String,
+    pub s_expiry: String,
+    pub s_purchase: String,
+    pub s_selling: String,
+    pub s_quantity: String,
+
+    // Payment form.
+    pub pay_amount: String,
+    pub pay_method: String,
+    pub pay_reference: String,
+    /// Set when a payment is submitted; cleared on success so a retry
+    /// of the same click cannot double-pay, but a new entry gets a new key.
+    pub pay_idempotency_key: Option<String>,
+    pub pay_key_amount: String,
+}
+
+impl ClinicUi {
+    pub fn clear_vitals_form(&mut self) {
+        self.v_temp.clear();
+        self.v_bp_sys.clear();
+        self.v_bp_dia.clear();
+        self.v_pulse.clear();
+        self.v_rr.clear();
+        self.v_spo2.clear();
+        self.v_weight.clear();
+        self.v_height.clear();
+        self.v_glucose.clear();
+        self.v_pain.clear();
+    }
+
+    pub fn clear_note_form(&mut self) {
+        self.n_subjective.clear();
+        self.n_objective.clear();
+        self.n_assessment.clear();
+        self.n_plan.clear();
+    }
+}
+
+/// Parse an optional numeric form field (`"37.5"` -> `Some(37.5)`).
+pub fn parse_opt_f64(text: &str) -> Option<f64> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        trimmed.parse().ok()
+    }
+}
+
+pub fn parse_opt_i64(text: &str) -> Option<i64> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        trimmed.parse().ok()
+    }
+}

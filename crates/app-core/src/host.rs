@@ -2,7 +2,6 @@ use crate::api::{build_router, AppState};
 use crate::config::ProductConfig;
 use crate::db;
 use crate::error::{AppError, Result};
-use crate::services::notes_service::NotesService;
 use axum::Router;
 use lan_net::discovery;
 use lan_net::pairing::PairingService;
@@ -19,7 +18,7 @@ pub fn build_state_with_connection(
 ) -> AppState {
     let db = Arc::new(Mutex::new(conn));
     AppState {
-        service: NotesService::new(db.clone()),
+        clinic: crate::services::ClinicServices::new(db.clone()),
         pairing: Arc::new(PairingService::new()),
         db,
         config,

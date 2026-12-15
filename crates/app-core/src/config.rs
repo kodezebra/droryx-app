@@ -2,8 +2,7 @@ use lan_net::LanConfig;
 use std::path::{Path, PathBuf};
 
 /// DrOryx product identity: app id, discovery name, port, db file.
-/// Everything product-shaped is set here; the `notes` modules are the
-/// example domain a real product replaces.
+/// Everything product-shaped is set here.
 #[derive(Clone, Debug)]
 pub struct ProductConfig {
     pub lan: LanConfig,

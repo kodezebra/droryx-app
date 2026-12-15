@@ -8,6 +8,35 @@ semver tags on `main` (`AGENTS.md`); in `0.x`, patch = fixes, minor = features.
 Imported from the Rust Desktop Starter as a clean history at version `0.0.0`.
 First tag will be cut when the product is ready.
 
+### Added — clinic MVP (branch `feat/droryx-clinic-mvp`)
+
+- Clinic domain replacing the starter `notes` example: patients (lifetime
+  `PT-######-C` numbers with Luhn check digit, allergies/blood group/chronic
+  conditions), appointments & queue, encounters with vitals, SOAP notes
+  (draft/signed) and ICD-10 diagnoses.
+- Pharmacy: medicine catalogue, FEFO stock batches + movement ledger,
+  prescriptions from consultations, dispensing transaction (stock +
+  movements + invoice charge, idempotent).
+- Billing: invoices generated from actual encounter services (price
+  snapshots), partial payments (cash/MTN MoMo/Airtel Money/bank/card)
+  with yearly receipt numbers, computed balances.
+- Human-readable numbering via host counters (`PT-`, `VS-YYYYMMDD-`,
+  `INV-YYYY-`, `RCP-YYYY-`, `RX-YYYYMMDD-`); numbers never reused.
+- Audit log for patient, clinical, stock, dispensing and payment actions
+  (actor = paired device; app login deferred).
+- Screens: Overview, Patients, Appointments & Queue, Consultation,
+  Pharmacy, Billing & Finance — on the existing host/client/standalone
+  shell. Product plan and rules: `docs/clinic-plan.md`,
+  `docs/development-rules.md`.
+- End-to-end HTTP workflow test (`clinic_workflow.rs`) covering pairing,
+  numbering, dispense→stock/balance effects, and idempotent payments.
+
+### Notes
+
+- Laboratory, printing, payment reversals, and app login/roles are
+  Phase 2+ (see `docs/clinic-plan.md`). No tag cut yet; two-computer LAN
+  pilot still pending before `0.1.0`.
+
 ## 0.4.0 (starter)
 
 ### Added

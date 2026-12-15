@@ -1,65 +1,297 @@
-//! One notes API for the UI, two transports: in-process service on
-//! the host, HTTP via `lan-net` on a client. Screens never care which.
+//! One clinic API for the UI, two transports: in-process services on
+//! the host/standalone, HTTP via `lan-net` on a client. Screens never
+//! care which. Local calls act as device `"host"` for audit purposes.
 
-use app_core::api::notes::DeleteResponse;
-use app_core::domain::notes::{Note, NoteInput};
-use app_core::services::notes_service::NotesService;
+use app_core::domain::clinical::{
+    Appointment, AppointmentInput, ClinicalNote, ClinicalNoteInput, DashboardSummary, Diagnosis,
+    DiagnosisInput, Encounter, EncounterDetail, QueueEntry, QueueEntryView, Vitals, VitalsInput,
+};
+use app_core::domain::patients::{Patient, PatientInput};
+use app_core::services::ClinicServices;
 use lan_net::LanClient;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
+pub(crate) const ACTOR: &str = "host";
+
 #[derive(Clone)]
-pub enum NotesAdapter {
-    Local(NotesService),
+pub enum ClinicAdapter {
+    Local(ClinicServices),
     Remote(LanClient),
 }
 
-impl NotesAdapter {
-    pub fn list(&self, rt: &Runtime, search: Option<&str>) -> Result<Vec<Note>, String> {
+impl ClinicAdapter {
+    pub fn list_patients(
+        &self,
+        rt: &Runtime,
+        search: Option<&str>,
+    ) -> Result<Vec<Patient>, String> {
         match self {
-            Self::Local(service) => service.list(search).map_err(|e| e.to_string()),
-            Self::Remote(client) => {
+            Self::Local(s) => s.patients.list(search).map_err(|e| e.to_string()),
+            Self::Remote(c) => {
                 let query: Vec<(&str, &str)> = match search.filter(|q| !q.trim().is_empty()) {
                     Some(q) => vec![("q", q)],
                     None => vec![],
                 };
-                rt.block_on(client.get_json_query("/api/v1/notes", &query))
+                rt.block_on(c.get_json_query("/api/v1/patients", &query))
                     .map_err(|e| e.to_string())
             }
         }
     }
 
-    pub fn create(
+    pub fn create_patient(
         &self,
         rt: &Runtime,
-        input: NoteInput,
-        idempotency_key: &str,
-    ) -> Result<Note, String> {
+        input: PatientInput,
+        key: Option<&str>,
+    ) -> Result<Patient, String> {
         match self {
-            Self::Local(service) => service
-                .create(input, Some(idempotency_key))
+            Self::Local(s) => s
+                .patients
+                .create(input, ACTOR, key)
                 .map_err(|e| e.to_string()),
-            Self::Remote(client) => rt
-                .block_on(client.post_json("/api/v1/notes", &input, Some(idempotency_key)))
-                .map_err(|e| e.to_string()),
-        }
-    }
-
-    pub fn update(&self, rt: &Runtime, id: Uuid, input: NoteInput) -> Result<Note, String> {
-        match self {
-            Self::Local(service) => service.update(id, input).map_err(|e| e.to_string()),
-            Self::Remote(client) => rt
-                .block_on(client.put_json(&format!("/api/v1/notes/{id}"), &input))
+            Self::Remote(c) => rt
+                .block_on(c.post_json("/api/v1/patients", &input, key))
                 .map_err(|e| e.to_string()),
         }
     }
 
-    pub fn delete(&self, rt: &Runtime, id: Uuid) -> Result<(), String> {
+    pub fn create_appointment(
+        &self,
+        rt: &Runtime,
+        input: AppointmentInput,
+    ) -> Result<Appointment, String> {
         match self {
-            Self::Local(service) => service.delete(id).map_err(|e| e.to_string()),
-            Self::Remote(client) => rt
-                .block_on(client.delete_json::<DeleteResponse>(&format!("/api/v1/notes/{id}")))
-                .map(|_| ())
+            Self::Local(s) => s
+                .visits
+                .create_appointment(input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json("/api/v1/appointments", &input, None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn list_appointments(&self, rt: &Runtime) -> Result<Vec<Appointment>, String> {
+        match self {
+            Self::Local(s) => s
+                .visits
+                .list_appointments(None, None)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json("/api/v1/appointments"))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn cancel_appointment(&self, rt: &Runtime, id: Uuid) -> Result<Appointment, String> {
+        match self {
+            Self::Local(s) => s
+                .visits
+                .cancel_appointment(id, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(&format!("/api/v1/appointments/{id}/cancel"), &(), None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn check_in_appointment(&self, rt: &Runtime, id: Uuid) -> Result<QueueEntry, String> {
+        match self {
+            Self::Local(s) => s
+                .visits
+                .check_in_appointment(id, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(&format!("/api/v1/appointments/{id}/check-in"), &(), None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn list_queue(&self, rt: &Runtime) -> Result<Vec<QueueEntryView>, String> {
+        match self {
+            Self::Local(s) => s.visits.list_queue(None).map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json("/api/v1/queue"))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn create_queue(&self, rt: &Runtime, patient_id: Uuid) -> Result<QueueEntry, String> {
+        let input = app_core::domain::clinical::QueueInput {
+            patient_id,
+            ..Default::default()
+        };
+        match self {
+            Self::Local(s) => s
+                .visits
+                .create_queue_entry(input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json("/api/v1/queue", &input, None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn call_queue(&self, rt: &Runtime, id: Uuid) -> Result<QueueEntry, String> {
+        match self {
+            Self::Local(s) => s.visits.call_queue(id, ACTOR).map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(&format!("/api/v1/queue/{id}/call"), &(), None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn start_queue(&self, rt: &Runtime, id: Uuid) -> Result<Encounter, String> {
+        match self {
+            Self::Local(s) => s.visits.start_queue(id, ACTOR).map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(&format!("/api/v1/queue/{id}/start"), &(), None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn end_queue(&self, rt: &Runtime, id: Uuid, status: &str) -> Result<QueueEntry, String> {
+        let path = format!(
+            "/api/v1/queue/{id}/{}",
+            if status == "CANCELLED" {
+                "cancel"
+            } else {
+                "no-show"
+            }
+        );
+        match self {
+            Self::Local(s) => s
+                .visits
+                .end_queue(id, status, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(&path, &(), None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn dashboard(&self, rt: &Runtime) -> Result<DashboardSummary, String> {
+        match self {
+            Self::Local(s) => s.clinical.dashboard().map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json("/api/v1/dashboard"))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn encounter_detail(&self, rt: &Runtime, id: Uuid) -> Result<EncounterDetail, String> {
+        match self {
+            Self::Local(s) => s.clinical.detail(id).map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json(&format!("/api/v1/encounters/{id}/detail")))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn list_patient_encounters(
+        &self,
+        rt: &Runtime,
+        patient_id: Uuid,
+    ) -> Result<Vec<Encounter>, String> {
+        match self {
+            Self::Local(s) => s
+                .clinical
+                .list_encounters(patient_id)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json(&format!("/api/v1/patients/{patient_id}/encounters")))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn add_vitals(
+        &self,
+        rt: &Runtime,
+        encounter_id: Uuid,
+        input: VitalsInput,
+    ) -> Result<Vitals, String> {
+        match self {
+            Self::Local(s) => s
+                .clinical
+                .add_vitals(encounter_id, input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/encounters/{encounter_id}/vitals"),
+                    &input,
+                    None,
+                ))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn create_note(
+        &self,
+        rt: &Runtime,
+        encounter_id: Uuid,
+        input: ClinicalNoteInput,
+    ) -> Result<ClinicalNote, String> {
+        match self {
+            Self::Local(s) => s
+                .clinical
+                .create_note(encounter_id, input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/encounters/{encounter_id}/notes"),
+                    &input,
+                    None,
+                ))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn sign_note(&self, rt: &Runtime, note_id: Uuid) -> Result<ClinicalNote, String> {
+        match self {
+            Self::Local(s) => s
+                .clinical
+                .sign_note(note_id, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(&format!("/api/v1/clinical-notes/{note_id}/sign"), &(), None))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn add_diagnosis(
+        &self,
+        rt: &Runtime,
+        encounter_id: Uuid,
+        input: DiagnosisInput,
+    ) -> Result<Diagnosis, String> {
+        match self {
+            Self::Local(s) => s
+                .clinical
+                .add_diagnosis(encounter_id, input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/encounters/{encounter_id}/diagnoses"),
+                    &input,
+                    None,
+                ))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn close_encounter(&self, rt: &Runtime, encounter_id: Uuid) -> Result<Encounter, String> {
+        match self {
+            Self::Local(s) => s
+                .clinical
+                .close_encounter(encounter_id, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.post_json(
+                    &format!("/api/v1/encounters/{encounter_id}/close"),
+                    &(),
+                    None,
+                ))
                 .map_err(|e| e.to_string()),
         }
     }

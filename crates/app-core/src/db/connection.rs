@@ -18,8 +18,17 @@ pub fn open(path: &Path) -> Result<Connection> {
 }
 
 /// Product schema + the shared `lan-net` device registry.
+/// Migrations are versioned files applied in order; every statement is
+/// `IF NOT EXISTS`, so re-running on an existing database is a no-op
+/// upgrade. (Databases created by the starter keep their now-unused
+/// `notes` table; it is simply no longer created or read.)
 pub fn init_schema(conn: &Connection) -> Result<()> {
-    conn.execute_batch(include_str!("migrations/0001_notes.sql"))?;
+    conn.execute_batch(include_str!("migrations/0002_settings_counters.sql"))?;
+    conn.execute_batch(include_str!("migrations/0003_patients.sql"))?;
+    conn.execute_batch(include_str!("migrations/0004_visits.sql"))?;
+    conn.execute_batch(include_str!("migrations/0005_pharmacy.sql"))?;
+    conn.execute_batch(include_str!("migrations/0006_billing.sql"))?;
+    conn.execute_batch(include_str!("migrations/0007_audit.sql"))?;
     lan_net::registry::init_devices(conn)?;
     Ok(())
 }

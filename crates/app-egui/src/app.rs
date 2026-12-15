@@ -1,8 +1,7 @@
-use crate::adapter::NotesAdapter;
-use crate::screens::note_editor::EditorState;
+use crate::adapter::ClinicAdapter;
+use crate::screens::clinic_state::ClinicUi;
 use crate::settings::{Role, Settings};
 use crate::startup::ConnectOutcome;
-use app_core::domain::notes::Note;
 use app_core::{AppState, ProductConfig};
 use lan_net::discovery::{Advertiser, Browser, DiscoveredHost};
 use lan_net::pairing::{PairStartInfo, PairingService};
@@ -15,7 +14,6 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Instant;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
-use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -27,7 +25,12 @@ pub enum Phase {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
-    Notes,
+    Dashboard,
+    Patients,
+    Queue,
+    Consultation,
+    Pharmacy,
+    Billing,
     Network,
     Settings,
 }
@@ -59,15 +62,12 @@ pub struct NotesApp {
     /// Kept alive while this host advertises on mDNS.
     pub(crate) _advertiser: Option<Advertiser>,
     pub(crate) server_handle: Option<JoinHandle<()>>,
-    pub(crate) adapter: Option<NotesAdapter>,
+    pub(crate) adapter: Option<ClinicAdapter>,
     pub(crate) connection: ConnectionState,
     pub(crate) screen: Screen,
     pub(crate) status: String,
-    pub(crate) notes: Vec<Note>,
-    pub(crate) search: String,
+    pub(crate) clinic: ClinicUi,
     pub(crate) needs_refresh: bool,
-    pub(crate) editor: Option<EditorState>,
-    pub(crate) delete_confirm: Option<Uuid>,
     pub(crate) hosts: Vec<DiscoveredHost>,
     pub(crate) browser: Option<Browser>,
     pub(crate) refresh_rx: Option<mpsc::Receiver<crate::background::RefreshOutcome>>,
@@ -168,13 +168,17 @@ impl NotesApp {
             server_handle: None,
             adapter: None,
             connection,
-            screen: Screen::Notes,
+            screen: Screen::Dashboard,
             status,
-            notes: Vec::new(),
-            search: String::new(),
+            clinic: ClinicUi {
+                p_sex: "F".to_string(),
+                appt_date: chrono::Local::now().format("%Y-%m-%d").to_string(),
+                s_expiry: format!("{}-12-31", chrono::Local::now().format("%Y")),
+                pay_method: "CASH".to_string(),
+                d_primary: true,
+                ..Default::default()
+            },
             needs_refresh: false,
-            editor: None,
-            delete_confirm: None,
             hosts: Vec::new(),
             browser: None,
             refresh_rx: None,
@@ -215,7 +219,7 @@ impl NotesApp {
             }
             Some(Role::Standalone) => {
                 app.enter_standalone().map_err(|e| anyhow::anyhow!("{e}"))?;
-                app.status = "Standalone — your notes are only on this computer.".into();
+                app.status = "Standalone — clinic data is only on this computer.".into();
             }
             Some(Role::Client) => app.attempt_saved_connection(),
             None => {}
@@ -223,27 +227,78 @@ impl NotesApp {
         Ok(app)
     }
 
-    pub fn load_notes(&mut self) {
-        let Some(adapter) = self.adapter.as_ref() else {
+    pub fn load_clinic(&mut self) {
+        let Some(adapter) = self.adapter.clone() else {
             return;
         };
-        let search = self.search.clone();
-        match adapter.list(&self.rt, Some(&search)) {
-            Ok(notes) => {
-                self.notes = notes;
-                self.needs_refresh = false;
+        self.needs_refresh = false;
+        let search = self.clinic.patient_search.clone();
+        let mut error: Option<String> = None;
+        match adapter.list_patients(&self.rt, Some(&search)) {
+            Ok(patients) => self.clinic.patients = patients,
+            Err(message) => error = Some(message),
+        }
+        match adapter.list_queue(&self.rt) {
+            Ok(queue) => self.clinic.queue = queue,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_appointments(&self.rt) {
+            Ok(appointments) => self.clinic.appointments = appointments,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.dashboard(&self.rt) {
+            Ok(summary) => self.clinic.dashboard = Some(summary),
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_medicines(&self.rt) {
+            Ok(medicines) => self.clinic.medicines = medicines,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_pending_prescriptions(&self.rt) {
+            Ok(rx) => self.clinic.pending_rx = rx,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_invoices(&self.rt) {
+            Ok(invoices) => self.clinic.invoices = invoices,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match error {
+            None => {
                 self.poll_failures = 0;
                 self.last_poll_at = Some(Instant::now());
                 self.last_contact_at = Some(Instant::now());
             }
-            Err(message) => {
-                self.needs_refresh = false;
-                self.status = format!("Could not load notes: {message}");
+            Some(message) => {
+                self.status = format!("Could not load clinic data: {message}");
                 if message.to_lowercase().contains("unauthorized") {
                     self.connection = ConnectionState::disconnected("pairing rejected by host");
                     self.adapter = None;
                 }
             }
+        }
+    }
+
+    /// Reload the open encounter detail after any consultation action.
+    pub(crate) fn reload_encounter(&mut self) {
+        let (Some(adapter), Some(id)) = (self.adapter.clone(), self.clinic.selected_encounter_id)
+        else {
+            return;
+        };
+        match adapter.encounter_detail(&self.rt, id) {
+            Ok(detail) => self.clinic.encounter_detail = Some(detail),
+            Err(message) => self.status = format!("Could not load encounter: {message}"),
         }
     }
 }
@@ -274,7 +329,7 @@ impl eframe::App for NotesApp {
             return;
         }
         if self.needs_refresh {
-            self.load_notes();
+            self.load_clinic();
         }
         match self.phase {
             // Picker has no chrome: just the workspace inset.

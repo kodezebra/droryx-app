@@ -71,21 +71,22 @@ impl NotesApp {
                 ui.label(
                     "Exports and database backups are saved in this app's data folder \
                      (shown in the status bar after each action). Import reads \
-                     notes-import.json from the exports folder — put an exported \
-                     file there first. Imported notes are created as new notes.",
+                     patients-import.json from the exports folder — put an exported \
+                     file there first. Imported patients are created as new patients \
+                     with fresh patient numbers.",
                 );
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
-                    if ui::secondary_button(ui, "Export notes (JSON)").clicked() {
+                    if ui::secondary_button(ui, "Export patients (JSON)").clicked() {
                         self.status = match &self.adapter {
                             Some(adapter) => {
-                                match crate::backup::export_notes(
+                                match crate::backup::export_patients(
                                     adapter,
                                     &self.rt,
                                     &self.data_dir,
                                 ) {
                                     Ok(path) => {
-                                        format!("Exported notes to {}", path.display())
+                                        format!("Exported patients to {}", path.display())
                                     }
                                     Err(e) => format!("Export failed: {e}"),
                                 }
@@ -93,17 +94,17 @@ impl NotesApp {
                             None => "Not connected — export is unavailable right now.".into(),
                         };
                     }
-                    if ui::quiet_button(ui, "Import notes (JSON)").clicked() {
+                    if ui::quiet_button(ui, "Import patients (JSON)").clicked() {
                         self.status = match &self.adapter {
                             Some(adapter) => {
-                                match crate::backup::import_notes(
+                                match crate::backup::import_patients(
                                     adapter,
                                     &self.rt,
                                     &self.data_dir,
                                 ) {
                                     Ok((ok, failed)) => {
                                         self.needs_refresh = true;
-                                        format!("Imported {ok} notes ({failed} failed).")
+                                        format!("Imported {ok} patients ({failed} failed).")
                                     }
                                     Err(e) => format!("Import failed: {e}"),
                                 }

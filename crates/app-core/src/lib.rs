@@ -1,5 +1,5 @@
-//! Product core: domain + database + services + HTTP API.
-//! The `notes` modules are the worked example a cloned starter replaces.
+//! Product core: clinic domain + database + services + HTTP API.
+//! See `docs/clinic-plan.md` for the product plan and decisions.
 
 pub mod api;
 pub mod config;

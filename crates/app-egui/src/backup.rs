@@ -1,14 +1,16 @@
-//! Data safety actions for the Settings screen: notes JSON export/import
-//! (works in every role, through the existing adapter) and a consistent
-//! database snapshot for computers that own the data (host/standalone).
+//! Data safety actions for the Settings screen: patients JSON
+//! export/import (works in every role, through the existing adapter)
+//! and a consistent database snapshot for computers that own the
+//! data (host/standalone).
 //!
-//! Deliberately file-based, no file dialog dependency: exports and backups
-//! land in `<data-dir>/exports` and `<data-dir>/backups`, and import reads
-//! `<data-dir>/exports/notes-import.json`. The Settings screen shows the
-//! exact paths, so nothing is hidden in a dialog the user can't find again.
+//! Deliberately file-based, no file dialog dependency: exports and
+//! backups land in `<data-dir>/exports` and `<data-dir>/backups`, and
+//! import reads `<data-dir>/exports/patients-import.json`. The
+//! Settings screen shows the exact paths, so nothing is hidden in a
+//! dialog the user can't find again.
 
-use crate::adapter::NotesAdapter;
-use app_core::domain::notes::{Note, NoteInput};
+use crate::adapter::ClinicAdapter;
+use app_core::domain::patients::{Patient, PatientInput};
 use std::path::{Path, PathBuf};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
@@ -17,50 +19,52 @@ fn stamp() -> String {
     chrono::Local::now().format("%Y%m%d-%H%M%S").to_string()
 }
 
-/// Write notes as a pretty JSON array. The shape is the `Note` struct;
-/// import reads `title`/`body` and ignores the rest (fresh ids/times).
-pub fn write_notes_export(notes: &[Note], path: &Path) -> Result<(), String> {
+/// Write patients as a pretty JSON array. Import reads the input
+/// fields and ignores ids/numbers/timestamps (fresh numbers are
+/// issued by the host, so an imported patient is a new patient).
+pub fn write_patients_export(patients: &[Patient], path: &Path) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let text = serde_json::to_string_pretty(notes).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(patients).map_err(|e| e.to_string())?;
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
-/// Read an export file back as note inputs (extra fields ignored).
-pub fn read_notes_import(path: &Path) -> Result<Vec<NoteInput>, String> {
+/// Read an export file back as patient inputs (extra fields ignored).
+pub fn read_patients_import(path: &Path) -> Result<Vec<PatientInput>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
-/// Export every note (through whichever transport is live) to a
+/// Export every patient (through whichever transport is live) to a
 /// timestamped JSON file under `<data-dir>/exports`.
-pub fn export_notes(
-    adapter: &NotesAdapter,
+pub fn export_patients(
+    adapter: &ClinicAdapter,
     rt: &Runtime,
     data_dir: &Path,
 ) -> Result<PathBuf, String> {
-    let notes = adapter.list(rt, None)?;
+    let patients = adapter.list_patients(rt, None)?;
     let path = data_dir
         .join("exports")
-        .join(format!("notes-export-{}.json", stamp()));
-    write_notes_export(&notes, &path)?;
+        .join(format!("patients-export-{}.json", stamp()));
+    write_patients_export(&patients, &path)?;
     Ok(path)
 }
 
-/// Import notes from `<data-dir>/exports/notes-import.json`, creating each
-/// as a new note (fresh id/timestamps). Returns `(imported, failed)`.
-pub fn import_notes(
-    adapter: &NotesAdapter,
+/// Import patients from `<data-dir>/exports/patients-import.json`,
+/// creating each as a new patient (fresh number). Returns
+/// `(imported, failed)`.
+pub fn import_patients(
+    adapter: &ClinicAdapter,
     rt: &Runtime,
     data_dir: &Path,
 ) -> Result<(usize, usize), String> {
-    let path = data_dir.join("exports").join("notes-import.json");
-    let inputs = read_notes_import(&path)?;
+    let path = data_dir.join("exports").join("patients-import.json");
+    let inputs = read_patients_import(&path)?;
     let (mut ok, mut failed) = (0usize, 0usize);
     for input in inputs {
         let key = Uuid::new_v4().to_string();
-        match adapter.create(rt, input, &key) {
+        match adapter.create_patient(rt, input, Some(&key)) {
             Ok(_) => ok += 1,
             Err(_) => failed += 1,
         }
@@ -74,7 +78,7 @@ pub fn import_notes(
 pub fn backup_database_file(db_path: &Path, data_dir: &Path) -> Result<PathBuf, String> {
     let dir = data_dir.join("backups");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("notes-backup-{}.db", stamp()));
+    let path = dir.join(format!("droryx-backup-{}.db", stamp()));
     let conn = rusqlite::Connection::open(db_path).map_err(|e| e.to_string())?;
     // VACUUM INTO takes a string literal, not a bound parameter.
     let sql = format!(
@@ -88,53 +92,62 @@ pub fn backup_database_file(db_path: &Path, data_dir: &Path) -> Result<PathBuf, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use app_core::domain::patients::PatientInput;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("notes-backup-{tag}-{}", Uuid::new_v4()))
+        std::env::temp_dir().join(format!("droryx-backup-{tag}-{}", Uuid::new_v4()))
+    }
+
+    fn sample_patient() -> Patient {
+        Patient {
+            id: Uuid::new_v4(),
+            patient_number: "PT-000001-1".into(),
+            first_name: "Jane".into(),
+            middle_name: None,
+            last_name: "Doe".into(),
+            sex: "F".into(),
+            date_of_birth: None,
+            phone: Some("0700000000".into()),
+            address: None,
+            next_of_kin: None,
+            next_of_kin_phone: None,
+            allergies: None,
+            blood_group: Some("O+".into()),
+            chronic_conditions: None,
+            created_at: chrono::Utc::now(),
+            updated_at: chrono::Utc::now(),
+        }
     }
 
     #[test]
-    fn export_import_roundtrip_preserves_titles_and_bodies() {
+    fn export_import_roundtrip_preserves_names() {
         let dir = temp_dir("roundtrip");
-        let path = dir.join("exports").join("notes.json");
-        let notes = vec![
-            Note::new(&NoteInput {
-                title: "Shopping".into(),
-                body: "milk".into(),
-            })
-            .unwrap(),
-            Note::new(&NoteInput {
-                title: "Ideas".into(),
-                body: String::new(),
-            })
-            .unwrap(),
-        ];
-        write_notes_export(&notes, &path).unwrap();
-        let inputs = read_notes_import(&path).unwrap();
-        assert_eq!(inputs.len(), 2);
-        assert_eq!(inputs[0].title, "Shopping");
-        assert_eq!(inputs[0].body, "milk");
-        assert_eq!(inputs[1].title, "Ideas");
+        let path = dir.join("exports").join("patients.json");
+        write_patients_export(&[sample_patient()], &path).unwrap();
+        let inputs: Vec<PatientInput> = read_patients_import(&path).unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].first_name, "Jane");
+        assert_eq!(inputs[0].blood_group.as_deref(), Some("O+"));
     }
 
     #[test]
     fn database_backup_is_a_consistent_copy() {
         let dir = temp_dir("db");
         std::fs::create_dir_all(&dir).unwrap();
-        let db_path = dir.join("notes.db");
+        let db_path = dir.join("droryx.db");
         {
             let conn = rusqlite::Connection::open(&db_path).unwrap();
             conn.execute_batch(
-                "CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT); INSERT INTO notes (title) VALUES ('hello');",
+                "CREATE TABLE patients (id INTEGER PRIMARY KEY, first_name TEXT); INSERT INTO patients (first_name) VALUES ('Jane');",
             )
             .unwrap();
         }
         let backup = backup_database_file(&db_path, &dir).unwrap();
         assert!(backup.exists());
         let conn = rusqlite::Connection::open(&backup).unwrap();
-        let title: String = conn
-            .query_row("SELECT title FROM notes", [], |row| row.get(0))
+        let name: String = conn
+            .query_row("SELECT first_name FROM patients", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(title, "hello");
+        assert_eq!(name, "Jane");
     }
 }

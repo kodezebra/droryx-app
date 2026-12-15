@@ -4,9 +4,13 @@ DrOryx is built on the Rust Desktop Starter platform: one host PC owns the
 database, other PCs are thin clients over HTTP. Networking is solved once in
 a shared crate; the product is mostly business logic, database, and screens.
 
-Version `0.0.0` ships a **notes** example end-to-end (create, search, edit,
-delete) so every shared pattern is exercised. Clone this repo, strip the
-notes modules (checklist below), and build your product.
+Version `0.0.0` ships the **clinic MVP** end-to-end: register a patient →
+queue → vitals → consultation (SOAP note, ICD-10 diagnoses, prescription) →
+pharmacy dispensing (FEFO stock) → invoice from actual services → payment →
+visit closed — all stations sharing the one host database. Product plan,
+schema, numbering rules, and locked decisions live in
+[`docs/clinic-plan.md`](docs/clinic-plan.md); working rules in
+[`docs/development-rules.md`](docs/development-rules.md).
 
 ## Use (no flags, no terminal)
 
@@ -29,10 +33,11 @@ The host stores only token hashes and can revoke a device instantly.
 Token storage: OS keyring when available, restricted file fallback otherwise.
 
 - **Settings** (sidebar): appearance (Light/Dark/Contrast) and display zoom,
-  remembered between launches. **Your data** exports all notes to a JSON file,
-  imports notes from `exports/notes-import.json` in the data folder (imported
-  notes are created fresh), and — on the host computer — writes a consistent
-  snapshot of the database to `backups/` in the data folder.
+  remembered between launches. **Your data** exports all patients to a JSON file,
+  imports patients from `exports/patients-import.json` in the data folder
+  (imported patients are created fresh with new patient numbers), and — on the
+  host computer — writes a consistent snapshot of the database to `backups/`
+  in the data folder.
 
 - **Host/client, no sync engine (v1).** The host's SQLite database
   (WAL + busy timeout) is the single source of truth. Clients send
@@ -94,7 +99,7 @@ Standalone role: app-egui + app-core only, no server at all.
 | Crate | Role |
 |---|---|
 | `crates/lan-net` | Shared and reusable: discovery, server/client bootstrap, pairing, device tokens, connection state. No product code. Optional egui widgets behind the `egui-ui` feature. |
-| `crates/app-core` | This product: `domain/`, `db/` (schema + repositories), `services/`, `api/`. Replace the `notes` modules for a real product. |
+| `crates/app-core` | This product (clinic): `domain/` (patients, encounters/clinical, pharmacy, billing, numbering), `db/` (versioned migrations + repositories), `services/` (host-side business rules), `api/` (HTTP routes). |
 | `crates/app-egui` | Desktop binary `droryx`: picker, host/client/standalone in one executable. Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
 | `crates/shared-ui` | Shared visual system, presentation only: design tokens (`Rgb`/`Palette`, WCAG-derived accent ink), theme + Inter/JetBrains fonts, widget primitives, Lucide icon vocabulary, and shell regions (rail/sidebar/status/workspace), behind the `widgets`/`icons`/`shell` cargo features. No entry-point ownership — the app keeps window/renderer/startup. Product palette values live in `app-egui/src/theme.rs`. Run the showcase with `cargo run -- --showcase`. |
 
@@ -159,27 +164,27 @@ cargo test -p lan-net --test discovery -- --ignored --nocapture   # live mDNS ch
 ```
 
 `crates/lan-net/tests/echo_route.rs` is the reuse proof: a new "product" is
-a state type plus one protected route. `crates/app-core/tests/host_client.rs`
-exercises pairing, idempotent create, search, update, delete over real HTTP.
+a state type plus one protected route. `crates/app-core/tests/clinic_workflow.rs`
+exercises pairing, patient numbering, queue → vitals → prescription →
+dispensing → invoice → payment over real HTTP between two clients.
 
-## Strip the example, keep the platform
+## Clinic product
 
-1. Delete/replace the notes modules:
-   `app-core/src/domain/notes.rs`, `db/notes_repo.rs`,
-   `db/migrations/0001_notes.sql`, `services/notes_service.rs`,
-   `api/notes.rs`, `app-egui/src/screens/notes_screen.rs`,
-   `screens/note_editor.rs`, and their tests.
-2. Add your domain next to them — same shapes:
-   `domain/<thing>.rs` → `db/<thing>_repo.rs` + migration →
-   `services/<thing>_service.rs` → `api/<thing>.rs` → `screens/<thing>_screen.rs`.
-3. Wire the new routes/service in `app-core/src/api/mod.rs` and the adapter
-   in `app-egui/src/adapter.rs`.
-4. Change the example identity in `app-core/src/config.rs`
-   (`app_id`, service type such as `_school._tcp`, port, db filename,
-   display name) and the binary name in `crates/app-egui/Cargo.toml`.
-5. Keep `lan-net` and the picker/settings/logging shell untouched. When a
-   second product repeats a pattern inside `app-core` (e.g. a SQLite
-   helper), extract it then — not before.
+The clinic workflow runs on the starter platform unchanged: `lan-net`
+(discovery, pairing, tokens) and the picker/settings/logging shell are
+untouched; the product is `app-core` domain/db/services/api plus egui
+screens, following the same shapes per entity:
+`domain/<thing>.rs` → `db/<thing>_repo.rs` + migration →
+`services/<thing>_service.rs` → `api/<thing>.rs` → `screens/<thing>_screen.rs`,
+wired in `app-core/src/api/mod.rs` and `app-egui/src/adapter.rs`.
+
+Key rules (full plan in [`docs/clinic-plan.md`](docs/clinic-plan.md)):
+one host + one SQLite database for all workspaces; no app login in MVP
+(paired-device identity + audit trail); human-readable numbers that
+never reset for patients (`PT-000124-8`, Luhn-checked) and reset daily/
+yearly for visits/invoices/receipts; exactly one host per clinic —
+Standalone, Host, and Client are per-computer roles over the same
+database file.
 
 ## Workflow
 

@@ -1,15 +1,15 @@
 //! Background work that must never block or freeze the UI.
 //!
-//! Continuous mDNS browsing, notes revalidation polling with
+//! Continuous mDNS browsing, patient list revalidation polling with
 //! backoff, saved-host reconnect retries, and host-side pairing
 //! notices. Shape follows stride's sync service (worker thread,
 //! backoff, manual-now reset), adapted to one-shot refresh threads
 //! whose outcomes the UI drains each frame.
 
-use crate::adapter::NotesAdapter;
+use crate::adapter::ClinicAdapter;
 use crate::app::{NotesApp, Phase};
 use crate::startup::ConnectOutcome;
-use app_core::domain::notes::Note;
+use app_core::domain::patients::Patient;
 use lan_net::connection::ConnectionState;
 use lan_net::discovery::Browser;
 use lan_net::LanClient;
@@ -21,10 +21,10 @@ use uuid::Uuid;
 
 pub struct RefreshOutcome {
     search: String,
-    result: Result<Vec<Note>, String>,
+    result: Result<Vec<Patient>, String>,
 }
 
-/// Delay before the next notes poll given consecutive failures.
+/// Delay before the next patient poll given consecutive failures.
 pub fn poll_delay(failures: u32) -> Duration {
     match failures {
         0 | 1 => Duration::from_secs(5),
@@ -48,7 +48,7 @@ impl NotesApp {
     pub(crate) fn tick_background(&mut self) {
         self.poll_browsing();
         self.poll_refresh_outcome();
-        self.maybe_poll_notes();
+        self.maybe_poll_patients();
         self.maybe_retry_connection();
         self.check_new_devices();
     }
@@ -84,12 +84,8 @@ impl NotesApp {
         }
     }
 
-    fn maybe_poll_notes(&mut self) {
-        if self.phase != Phase::Running
-            || self.adapter.is_none()
-            || self.editor.is_some()
-            || self.refresh_rx.is_some()
-        {
+    fn maybe_poll_patients(&mut self) {
+        if self.phase != Phase::Running || self.adapter.is_none() || self.refresh_rx.is_some() {
             return;
         }
         if let Some(last) = self.last_poll_at {
@@ -100,7 +96,7 @@ impl NotesApp {
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
-        let search = self.search.clone();
+        let search = self.clinic.patient_search.clone();
         self.last_poll_at = Some(Instant::now());
         let (tx, rx) = mpsc::channel::<RefreshOutcome>();
         std::thread::spawn(move || {
@@ -118,11 +114,11 @@ impl NotesApp {
             Ok(outcome) => {
                 self.refresh_rx = None;
                 match outcome.result {
-                    Ok(notes) => {
+                    Ok(patients) => {
                         self.poll_failures = 0;
                         self.last_contact_at = Some(Instant::now());
-                        if outcome.search == self.search {
-                            self.notes = notes;
+                        if outcome.search == self.clinic.patient_search {
+                            self.clinic.patients = patients;
                         }
                     }
                     Err(message) => {
@@ -133,7 +129,7 @@ impl NotesApp {
                                 ConnectionState::disconnected("pairing rejected by host");
                             self.next_connect_retry = None;
                         } else if self.poll_failures == 1 {
-                            self.status = format!("Could not refresh notes: {message}");
+                            self.status = format!("Could not refresh patients: {message}");
                         }
                     }
                 }
@@ -203,12 +199,12 @@ impl NotesApp {
     }
 }
 
-fn refresh_with(adapter: &NotesAdapter, search: &str) -> Result<Vec<Note>, String> {
+fn refresh_with(adapter: &ClinicAdapter, search: &str) -> Result<Vec<Patient>, String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    adapter.list(&runtime, Some(search))
+    adapter.list_patients(&runtime, Some(search))
 }
 
 pub(crate) fn device_id_for(data_dir: &Path) -> String {

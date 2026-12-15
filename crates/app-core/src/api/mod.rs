@@ -1,7 +1,11 @@
-pub mod notes;
+pub mod billing;
+pub mod patients;
+pub mod pharmacy;
+pub mod visits;
 
 use crate::config::ProductConfig;
-use crate::services::notes_service::NotesService;
+use crate::services::ClinicServices;
+use axum::http::HeaderMap;
 use axum::Router;
 use lan_net::config::LanConfig;
 use lan_net::pairing::PairingService;
@@ -16,7 +20,15 @@ pub struct AppState {
     pub host_name: String,
     pub pairing: Arc<PairingService>,
     pub db: Arc<Mutex<Connection>>,
-    pub service: NotesService,
+    pub clinic: ClinicServices,
+}
+
+pub(crate) fn idempotency_key(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("idempotency-key")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 impl LanState for AppState {
@@ -45,6 +57,9 @@ impl LanState for AppState {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .merge(lan_net::server::routes::<AppState>())
-        .merge(notes::routes())
+        .merge(patients::routes())
+        .merge(visits::routes())
+        .merge(pharmacy::routes())
+        .merge(billing::routes())
         .with_state(state)
 }

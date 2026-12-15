@@ -2,7 +2,7 @@
 //! The picker and Network screen call these; they own all the
 //! start/stop-server bookkeeping so screens stay declarative.
 
-use crate::adapter::NotesAdapter;
+use crate::adapter::ClinicAdapter;
 use crate::app::{NotesApp, Phase, Screen};
 use crate::background::retry_delay;
 use crate::settings::Role;
@@ -111,7 +111,7 @@ impl NotesApp {
     fn apply_local_state(&mut self, state: &AppState, standalone: bool) {
         self.pairing = Some(state.pairing.clone());
         self.host_db = Some(state.db.clone());
-        self.adapter = Some(NotesAdapter::Local(state.service.clone()));
+        self.adapter = Some(ClinicAdapter::Local(state.clinic.clone()));
         self.is_host = !standalone;
         self.is_standalone = standalone;
     }
@@ -178,7 +178,7 @@ impl NotesApp {
             Ok(()) => {
                 self.save_settings();
                 self.phase = Phase::Running;
-                self.screen = Screen::Notes;
+                self.screen = Screen::Dashboard;
                 self.status = "This computer is now the host. Open Network to pair others.".into();
             }
             Err(e) => {
@@ -192,8 +192,8 @@ impl NotesApp {
             Ok(()) => {
                 self.save_settings();
                 self.phase = Phase::Running;
-                self.screen = Screen::Notes;
-                self.status = "Standalone — your notes stay on this computer.".into();
+                self.screen = Screen::Dashboard;
+                self.status = "Standalone — clinic data stays on this computer.".into();
             }
             Err(e) => {
                 self.status = e;
@@ -266,7 +266,7 @@ impl NotesApp {
                                 std::time::Instant::now() + retry_delay(self.connect_failures),
                             );
                         }
-                        if self.phase == Phase::Running && self.screen == Screen::Notes {
+                        if self.phase == Phase::Running && self.screen == Screen::Dashboard {
                             self.screen = Screen::Network;
                         }
                     }

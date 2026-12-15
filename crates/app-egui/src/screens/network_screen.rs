@@ -1,4 +1,4 @@
-use crate::adapter::NotesAdapter;
+use crate::adapter::ClinicAdapter;
 use crate::app::{NotesApp, Phase, Screen};
 use crate::components::{empty_hint, label_row};
 use crate::settings::Role;
@@ -239,7 +239,7 @@ impl NotesApp {
         host_id: &str,
         device_id: &str,
     ) {
-        self.adapter = Some(NotesAdapter::Remote(client));
+        self.adapter = Some(ClinicAdapter::Remote(client));
         self.connection = ConnectionState::Connected {
             base_url: self.selected_base_url.clone(),
             host_name: host_name.to_string(),
@@ -257,6 +257,6 @@ impl NotesApp {
         self.phase = Phase::Running;
         self.status = format!("Connected to {host_name}.");
         self.needs_refresh = true;
-        self.screen = Screen::Notes;
+        self.screen = Screen::Dashboard;
     }
 }

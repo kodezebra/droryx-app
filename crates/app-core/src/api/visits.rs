@@ -1,0 +1,322 @@
+use crate::api::AppState;
+use crate::domain::clinical::*;
+use crate::error::Result;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
+use lan_net::server::AuthedDevice;
+use serde::Deserialize;
+use uuid::Uuid;
+
+#[derive(Debug, Deserialize)]
+pub struct AppointmentsQuery {
+    pub date: Option<String>,
+    pub patient_id: Option<Uuid>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct QueueQuery {
+    pub date: Option<String>,
+}
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/appointments",
+            get(list_appointments).post(create_appointment),
+        )
+        .route(
+            "/api/v1/appointments/{id}/cancel",
+            axum::routing::post(cancel_appointment),
+        )
+        .route(
+            "/api/v1/appointments/{id}/check-in",
+            axum::routing::post(check_in),
+        )
+        .route("/api/v1/queue", get(list_queue).post(create_queue))
+        .route("/api/v1/queue/{id}/call", axum::routing::post(call_queue))
+        .route("/api/v1/queue/{id}/start", axum::routing::post(start_queue))
+        .route(
+            "/api/v1/queue/{id}/cancel",
+            axum::routing::post(cancel_queue),
+        )
+        .route(
+            "/api/v1/queue/{id}/no-show",
+            axum::routing::post(no_show_queue),
+        )
+        .route(
+            "/api/v1/patients/{id}/encounters",
+            get(list_patient_encounters),
+        )
+        .route("/api/v1/encounters/{id}", get(get_encounter))
+        .route("/api/v1/encounters/{id}/detail", get(get_detail))
+        .route(
+            "/api/v1/encounters/{id}/vitals",
+            axum::routing::post(add_vitals),
+        )
+        .route(
+            "/api/v1/encounters/{id}/notes",
+            axum::routing::post(create_note),
+        )
+        .route(
+            "/api/v1/encounters/{id}/diagnoses",
+            axum::routing::post(add_diagnosis),
+        )
+        .route(
+            "/api/v1/encounters/{id}/close",
+            axum::routing::post(close_encounter),
+        )
+        .route(
+            "/api/v1/clinical-notes/{id}",
+            axum::routing::put(update_note),
+        )
+        .route(
+            "/api/v1/clinical-notes/{id}/sign",
+            axum::routing::post(sign_note),
+        )
+        .route("/api/v1/dashboard", get(dashboard))
+}
+
+async fn create_appointment(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Json(input): Json<AppointmentInput>,
+) -> Result<(StatusCode, Json<Appointment>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .visits
+                .create_appointment(input, &device.device_id)?,
+        ),
+    ))
+}
+
+async fn list_appointments(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Query(q): Query<AppointmentsQuery>,
+) -> Result<Json<Vec<Appointment>>> {
+    Ok(Json(
+        state
+            .clinic
+            .visits
+            .list_appointments(q.date.as_deref(), q.patient_id)?,
+    ))
+}
+
+async fn cancel_appointment(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Appointment>> {
+    Ok(Json(
+        state
+            .clinic
+            .visits
+            .cancel_appointment(id, &device.device_id)?,
+    ))
+}
+
+async fn check_in(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<(StatusCode, Json<QueueEntry>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .visits
+                .check_in_appointment(id, &device.device_id)?,
+        ),
+    ))
+}
+
+async fn create_queue(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Json(input): Json<QueueInput>,
+) -> Result<(StatusCode, Json<QueueEntry>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .visits
+                .create_queue_entry(input, &device.device_id)?,
+        ),
+    ))
+}
+
+async fn list_queue(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Query(q): Query<QueueQuery>,
+) -> Result<Json<Vec<QueueEntryView>>> {
+    Ok(Json(state.clinic.visits.list_queue(q.date.as_deref())?))
+}
+
+async fn call_queue(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<QueueEntry>> {
+    Ok(Json(state.clinic.visits.call_queue(id, &device.device_id)?))
+}
+
+async fn start_queue(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<(StatusCode, Json<Encounter>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(state.clinic.visits.start_queue(id, &device.device_id)?),
+    ))
+}
+
+async fn cancel_queue(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<QueueEntry>> {
+    Ok(Json(state.clinic.visits.end_queue(
+        id,
+        QUEUE_CANCELLED,
+        &device.device_id,
+    )?))
+}
+
+async fn no_show_queue(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<QueueEntry>> {
+    Ok(Json(state.clinic.visits.end_queue(
+        id,
+        QUEUE_NO_SHOW,
+        &device.device_id,
+    )?))
+}
+
+async fn list_patient_encounters(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Vec<Encounter>>> {
+    Ok(Json(state.clinic.clinical.list_encounters(id)?))
+}
+
+async fn get_encounter(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Encounter>> {
+    Ok(Json(state.clinic.clinical.get_encounter(id)?))
+}
+
+async fn get_detail(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<EncounterDetail>> {
+    Ok(Json(state.clinic.clinical.detail(id)?))
+}
+
+async fn add_vitals(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<VitalsInput>,
+) -> Result<(StatusCode, Json<Vitals>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .clinical
+                .add_vitals(id, input, &device.device_id)?,
+        ),
+    ))
+}
+
+async fn create_note(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<ClinicalNoteInput>,
+) -> Result<(StatusCode, Json<ClinicalNote>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .clinical
+                .create_note(id, input, &device.device_id)?,
+        ),
+    ))
+}
+
+async fn update_note(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<ClinicalNoteInput>,
+) -> Result<Json<ClinicalNote>> {
+    Ok(Json(state.clinic.clinical.update_note(
+        id,
+        input,
+        &device.device_id,
+    )?))
+}
+
+async fn sign_note(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<ClinicalNote>> {
+    Ok(Json(
+        state.clinic.clinical.sign_note(id, &device.device_id)?,
+    ))
+}
+
+async fn add_diagnosis(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<DiagnosisInput>,
+) -> Result<(StatusCode, Json<Diagnosis>)> {
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .clinical
+                .add_diagnosis(id, input, &device.device_id)?,
+        ),
+    ))
+}
+
+async fn close_encounter(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+) -> Result<Json<Encounter>> {
+    Ok(Json(
+        state
+            .clinic
+            .clinical
+            .close_encounter(id, &device.device_id)?,
+    ))
+}
+
+async fn dashboard(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+) -> Result<Json<DashboardSummary>> {
+    Ok(Json(state.clinic.clinical.dashboard()?))
+}

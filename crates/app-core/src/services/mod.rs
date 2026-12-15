@@ -1,1 +1,31 @@
-pub mod notes_service;
+pub mod billing_service;
+pub mod clinical_service;
+pub mod dispensing;
+pub mod patients_service;
+pub mod pharmacy_service;
+pub mod visits_service;
+
+use rusqlite::Connection;
+use std::sync::{Arc, Mutex};
+
+/// All clinic services over the one host database lock.
+#[derive(Clone)]
+pub struct ClinicServices {
+    pub patients: patients_service::PatientsService,
+    pub visits: visits_service::VisitsService,
+    pub clinical: clinical_service::ClinicalService,
+    pub pharmacy: pharmacy_service::PharmacyService,
+    pub billing: billing_service::BillingService,
+}
+
+impl ClinicServices {
+    pub fn new(db: Arc<Mutex<Connection>>) -> Self {
+        Self {
+            patients: patients_service::PatientsService::new(db.clone()),
+            visits: visits_service::VisitsService::new(db.clone()),
+            clinical: clinical_service::ClinicalService::new(db.clone()),
+            pharmacy: pharmacy_service::PharmacyService::new(db.clone()),
+            billing: billing_service::BillingService::new(db),
+        }
+    }
+}

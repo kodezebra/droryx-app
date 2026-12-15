@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod adapter;
+mod adapter_pharmacy;
 mod app;
 mod args;
 mod background;

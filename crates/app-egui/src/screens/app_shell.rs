@@ -17,7 +17,12 @@ impl NotesApp {
 
     fn screen_title(&self) -> &'static str {
         match self.screen {
-            Screen::Notes => "Notes",
+            Screen::Dashboard => "Overview",
+            Screen::Patients => "Patients",
+            Screen::Queue => "Appointments & Queue",
+            Screen::Consultation => "Consultation",
+            Screen::Pharmacy => "Pharmacy",
+            Screen::Billing => "Billing & Finance",
             Screen::Network => "Network",
             Screen::Settings => "Settings",
         }
@@ -65,10 +70,18 @@ impl NotesApp {
                         .strong(),
                 );
                 ui.add_space(SPACING.sm);
-                if shell::nav_item_icon(ui, self.screen == Screen::Notes, Icon::NOTE, "Notes")
-                    .clicked()
-                {
-                    self.screen = Screen::Notes;
+                let nav = [
+                    (Screen::Dashboard, Icon::DASHBOARD, "Overview"),
+                    (Screen::Patients, Icon::USERS, "Patients"),
+                    (Screen::Queue, Icon::NOTE, "Appointments & Queue"),
+                    (Screen::Consultation, Icon::USER, "Consultation"),
+                    (Screen::Pharmacy, Icon::PACKAGE, "Pharmacy"),
+                    (Screen::Billing, Icon::RECEIPT, "Billing & Finance"),
+                ];
+                for (screen, icon, label) in nav {
+                    if shell::nav_item_icon(ui, self.screen == screen, icon, label).clicked() {
+                        self.screen = screen;
+                    }
                 }
                 if shell::nav_item_icon(
                     ui,
@@ -119,8 +132,12 @@ impl NotesApp {
         self.show_banner(ui);
 
         shell::workspace(ui, |ui| match self.screen {
-            Screen::Notes if self.editor.is_some() => self.show_editor(ui),
-            Screen::Notes => self.show_notes(ui),
+            Screen::Dashboard => self.show_dashboard(ui),
+            Screen::Patients => self.show_patients(ui),
+            Screen::Queue => self.show_queue(ui),
+            Screen::Consultation => self.show_consultation(ui),
+            Screen::Pharmacy => self.show_pharmacy(ui),
+            Screen::Billing => self.show_billing(ui),
             Screen::Network => self.show_network(ui),
             Screen::Settings => self.show_settings(ui),
         });

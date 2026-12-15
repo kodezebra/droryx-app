@@ -129,7 +129,7 @@ async fn decode<T: DeserializeOwned>(response: reqwest::Response) -> Result<T> {
     })
 }
 
-/// Accept `192.168.1.10`, `192.168.1.10:8787`, or a full `http://…` URL.
+/// Accept `192.168.1.10`, `192.168.1.10:8899`, or a full `http://…` URL.
 pub fn normalize_base_url(input: &str) -> Result<String> {
     let trimmed = input.trim().trim_end_matches('/');
     if trimmed.is_empty() {

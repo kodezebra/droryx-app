@@ -17,10 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-22.04
-            artifact: notes-starter-linux-x86_64
+            artifact: droryx-linux-x86_64
             archive: tar.gz
           - os: windows-latest
-            artifact: notes-starter-windows-x86_64
+            artifact: droryx-windows-x86_64
             archive: zip
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +46,7 @@ jobs:
         run: |
           $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $dumpbin) { Write-Warning "dumpbin not found, skipping DLL audit"; exit 0 }
-          $deps = & $dumpbin.FullName /dependents target\release\notes-starter.exe
+          $deps = & $dumpbin.FullName /dependents target\release\droryx.exe
           $deps
           if ($deps -match "VCRUNTIME|MSVCP|VULKAN|libssl|OPENSSL|LIBCRYPTO") {
             throw "Forbidden non-system DLL dependency found"
@@ -57,13 +57,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
-          cp target/release/notes-starter dist/
+          cp target/release/droryx dist/
           cp README.md LICENSE dist/
-          cp packaging/notes-starter.desktop dist/
+          cp packaging/droryx.desktop dist/
           mkdir -p dist/icons/hicolor/48x48/apps dist/icons/hicolor/256x256/apps
-          cp packaging/icons/hicolor/48x48/apps/notes-starter.png dist/icons/hicolor/48x48/apps/
-          cp packaging/icons/hicolor/256x256/apps/notes-starter.png dist/icons/hicolor/256x256/apps/
-          FILE="notes-starter-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
+          cp packaging/icons/hicolor/48x48/apps/droryx.png dist/icons/hicolor/48x48/apps/
+          cp packaging/icons/hicolor/256x256/apps/droryx.png dist/icons/hicolor/256x256/apps/
+          FILE="droryx-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
           tar -czf "$FILE" -C dist .
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
 
@@ -88,7 +88,7 @@ jobs:
         run: |
           # staging + installer are produced by the reusable local script
           pwsh scripts/build-windows-installer.ps1 -Version $env:GITHUB_REF_NAME -SkipBuild
-          $zip = "notes-starter-$env:GITHUB_REF_NAME-windows-x86_64.zip"
+          $zip = "droryx-$env:GITHUB_REF_NAME-windows-x86_64.zip"
           Compress-Archive -Path dist\windows\* -DestinationPath $zip
           $setup = (Get-ChildItem dist\*-windows-setup.exe | Select-Object -First 1).Name
           "file=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -134,15 +134,15 @@ jobs:
             It installs per-user without admin rights, adds Start menu shortcuts
             and an optional desktop shortcut, and registers an uninstaller.
             The `-windows-x86_64.zip` remains as a portable fallback: unzip and
-            run `notes-starter.exe`.
+            run `droryx.exe`.
 
             First launch asks whether this computer is the host, a client, or
             standalone — no flags needed. If sharing with other computers,
             allow the app through the firewall on **Private** networks only.
             Unsigned builds may trigger SmartScreen: "More info" → "Run anyway".
 
-            **Linux:** unpack the archive, put `notes-starter` on your PATH, and
-            copy the `.desktop` file plus the `icons/hicolor/.../notes-starter.png`
+            **Linux:** unpack the archive, put `droryx` on your PATH, and
+            copy the `.desktop` file plus the `icons/hicolor/.../droryx.png`
             files into `~/.local/share/applications/` and
             `~/.local/share/icons/hicolor/` respectively.
           generate_release_notes: true

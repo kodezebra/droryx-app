@@ -6,7 +6,7 @@
 #[cfg(windows)]
 fn main() {
     let mut resource = winresource::WindowsResource::new();
-    resource.set_icon("assets/notes-starter.ico");
+    resource.set_icon("assets/droryx.ico");
     resource
         .compile()
         .expect("failed to embed the Windows executable icon");

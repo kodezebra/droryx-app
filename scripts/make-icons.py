@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Regenerate the app icon set from the orange-tile/N design.
+"""Regenerate the app icon set from the orange-tile/D design.
 
 Outputs (committed, so builds need no Python):
-  crates/app-egui/assets/notes-starter.png          512px (runtime window icon)
-  crates/app-egui/assets/notes-starter.ico          multi-size (Windows EXE/shortcuts)
-  packaging/icons/hicolor/{48x48,256x256}/apps/notes-starter.png  (Linux desktop)
+  crates/app-egui/assets/droryx.png          512px (runtime window icon)
+  crates/app-egui/assets/droryx.ico          multi-size (Windows EXE/shortcuts)
+  packaging/icons/hicolor/{48x48,256x256}/apps/droryx.png  (Linux desktop)
 
 Requires Pillow and a bold sans font (Liberation Sans Bold or DejaVu Sans Bold).
 """
@@ -46,10 +46,10 @@ def master() -> Image.Image:
     ImageDraw.Draw(tile).rounded_rectangle([0, 0, SIZE - 1, SIZE - 1], radius=radius, fill=255)
     img.paste(Image.composite(shade, Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0)), tile),
               (0, 0), shade)
-    # Bold white N, optically centred.
+    # Bold white D, optically centred.
     font = find_font(640)
     draw = ImageDraw.Draw(img)
-    draw.text((SIZE / 2, SIZE / 2 + 24), "N", font=font, fill=(255, 255, 255, 255),
+    draw.text((SIZE / 2, SIZE / 2 + 24), "D", font=font, fill=(255, 255, 255, 255),
               anchor="mm")
     return img
 
@@ -60,9 +60,9 @@ def main() -> None:
 
     assets = os.path.join(root, "crates", "app-egui", "assets")
     os.makedirs(assets, exist_ok=True)
-    img.resize((512, 512), Image.LANCZOS).save(os.path.join(assets, "notes-starter.png"))
+    img.resize((512, 512), Image.LANCZOS).save(os.path.join(assets, "droryx.png"))
     img.save(
-        os.path.join(assets, "notes-starter.ico"),
+        os.path.join(assets, "droryx.ico"),
         format="ICO",
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
@@ -70,7 +70,7 @@ def main() -> None:
     for px in (48, 256):
         out_dir = os.path.join(root, "packaging", "icons", "hicolor", f"{px}x{px}", "apps")
         os.makedirs(out_dir, exist_ok=True)
-        img.resize((px, px), Image.LANCZOS).save(os.path.join(out_dir, "notes-starter.png"))
+        img.resize((px, px), Image.LANCZOS).save(os.path.join(out_dir, "droryx.png"))
 
     print("icons written")
 

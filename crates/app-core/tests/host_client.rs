@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 #[tokio::test]
 async fn paired_client_uses_notes_api_end_to_end() {
-    let state = host::build_state_in_memory(ProductConfig::notes_example());
+    let state = host::build_state_in_memory(ProductConfig::droryx());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(host::serve_on_listener(listener, state.clone()));
@@ -80,7 +80,7 @@ async fn paired_client_uses_notes_api_end_to_end() {
 
 #[tokio::test]
 async fn wrong_pairing_code_is_rejected() {
-    let state = host::build_state_in_memory(ProductConfig::notes_example());
+    let state = host::build_state_in_memory(ProductConfig::droryx());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(host::serve_on_listener(listener, state.clone()));

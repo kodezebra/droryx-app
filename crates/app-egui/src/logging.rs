@@ -15,7 +15,7 @@ fn panic_path(data_dir: &Path) -> PathBuf {
 /// cannot be opened (logging must never stop the app starting).
 pub fn init(data_dir: &Path) -> Option<WorkerGuard> {
     if let Err(e) = std::fs::create_dir_all(data_dir) {
-        eprintln!("notes-starter: data dir unavailable ({e}); logging to stderr only");
+        eprintln!("droryx: data dir unavailable ({e}); logging to stderr only");
         return None;
     }
     install_panic_hook(panic_path(data_dir));
@@ -28,7 +28,7 @@ pub fn init(data_dir: &Path) -> Option<WorkerGuard> {
         .with_env_filter(filter)
         .try_init();
     tracing::info!(
-        "notes-starter {} logging to {}",
+        "droryx {} logging to {}",
         env!("CARGO_PKG_VERSION"),
         log_path(data_dir).display()
     );

@@ -68,7 +68,7 @@ pub fn parse() -> Result<Args> {
             "--showcase" => args.showcase = true,
             "--renderer" => args.renderer = Some(RendererChoice::parse(&value("--renderer")?)?),
             "-h" | "--help" => {
-                println!("Usage: notes-starter [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only] [--showcase] [--renderer glow|wgpu]");
+                println!("Usage: droryx [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only] [--showcase] [--renderer glow|wgpu]");
                 println!("End users need no flags: the first-run picker sets everything up.");
                 std::process::exit(0);
             }

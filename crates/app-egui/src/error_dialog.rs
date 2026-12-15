@@ -6,8 +6,8 @@ use std::path::Path;
 pub fn report(error: &anyhow::Error, data_dir: &Path) {
     let log_path = crate::logging::log_path(data_dir);
     tracing::error!("fatal: {error:#}");
-    eprintln!("notes-starter: {error:#}");
-    eprintln!("notes-starter: details saved to {}", log_path.display());
+    eprintln!("droryx: {error:#}");
+    eprintln!("droryx: details saved to {}", log_path.display());
 
     let is_check = std::env::args().any(|a| a == "--check" || a == "--help");
     if is_check {
@@ -20,7 +20,7 @@ pub fn report(error: &anyhow::Error, data_dir: &Path) {
             log_path.display()
         );
         rfd::MessageDialog::new()
-            .set_title("Notes Starter could not start")
+            .set_title("DrOryx could not start")
             .set_description(description)
             .show();
     }

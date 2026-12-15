@@ -60,7 +60,7 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
         anyhow::bail!("--renderer wgpu is only available in Windows builds");
     }
 
-    let mut config = app_core::ProductConfig::notes_example();
+    let mut config = app_core::ProductConfig::droryx();
     if let Some(port) = args.port {
         config.lan.port = port;
     }
@@ -133,14 +133,13 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
     let viewport = egui::ViewportBuilder::default()
         .with_inner_size(inner)
         .with_min_inner_size(min);
-    let viewport =
-        match eframe::icon_data::from_png_bytes(include_bytes!("../assets/notes-starter.png")) {
-            Ok(icon) => viewport.with_icon(icon),
-            Err(e) => {
-                tracing::warn!("bundled app icon failed to load: {e}");
-                viewport
-            }
-        };
+    let viewport = match eframe::icon_data::from_png_bytes(include_bytes!("../assets/droryx.png")) {
+        Ok(icon) => viewport.with_icon(icon),
+        Err(e) => {
+            tracing::warn!("bundled app icon failed to load: {e}");
+            viewport
+        }
+    };
     let options = eframe::NativeOptions {
         renderer: renderer_for(args),
         viewport,
@@ -215,7 +214,7 @@ fn data_dir_hint() -> PathBuf {
 mod tests {
     #[test]
     fn bundled_png_is_a_valid_window_icon() {
-        let png: &[u8] = include_bytes!("../assets/notes-starter.png");
+        let png: &[u8] = include_bytes!("../assets/droryx.png");
         assert!(eframe::icon_data::from_png_bytes(png).is_ok());
     }
 }

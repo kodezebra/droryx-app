@@ -292,7 +292,7 @@ mod tests {
         let v4: IpAddr = "192.168.1.10".parse().unwrap();
         let v6: IpAddr = "fe80::1".parse().unwrap();
         assert!(address_rank(&v4) < address_rank(&v6));
-        assert_eq!(base_url_for(&v4, 8787), "http://192.168.1.10:8787");
-        assert_eq!(base_url_for(&v6, 8787), "http://[fe80::1]:8787");
+        assert_eq!(base_url_for(&v4, 8899), "http://192.168.1.10:8899");
+        assert_eq!(base_url_for(&v6, 8899), "http://[fe80::1]:8899");
     }
 }

@@ -1,4 +1,4 @@
-pub const DEFAULT_PORT: u16 = 8787;
+pub const DEFAULT_PORT: u16 = 8899;
 
 /// Product-supplied identity for one LAN application.
 ///
@@ -7,7 +7,7 @@ pub const DEFAULT_PORT: u16 = 8787;
 pub struct LanConfig {
     pub app_id: String,
     pub display_name: String,
-    /// mDNS service type without domain, e.g. `_notes._tcp`.
+    /// mDNS service type without domain, e.g. `_example._tcp`.
     pub service_type: String,
     pub port: u16,
 }
@@ -31,7 +31,7 @@ impl LanConfig {
         self
     }
 
-    /// Fully-qualified mDNS type, e.g. `_notes._tcp.local.`.
+    /// Fully-qualified mDNS type, e.g. `_example._tcp.local.`.
     pub fn mdns_type(&self) -> String {
         let trimmed = self.service_type.trim().trim_end_matches('.');
         if trimmed.ends_with(".local") {
@@ -48,9 +48,9 @@ mod tests {
 
     #[test]
     fn mdns_type_gets_local_domain_once() {
-        let c = LanConfig::new("com.example.notes", "Notes", "_notes._tcp");
-        assert_eq!(c.mdns_type(), "_notes._tcp.local.");
-        let c = LanConfig::new("com.example.notes", "Notes", "_notes._tcp.local.");
-        assert_eq!(c.mdns_type(), "_notes._tcp.local.");
+        let c = LanConfig::new("com.example.app", "Example", "_example._tcp");
+        assert_eq!(c.mdns_type(), "_example._tcp.local.");
+        let c = LanConfig::new("com.example.app", "Example", "_example._tcp.local.");
+        assert_eq!(c.mdns_type(), "_example._tcp.local.");
     }
 }

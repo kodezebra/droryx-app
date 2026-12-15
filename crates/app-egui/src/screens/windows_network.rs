@@ -45,7 +45,7 @@ impl NotesApp {
             ui.label(egui::RichText::new(error).color(shared_ui::theme::current(ui.ctx()).danger));
             let exe = std::env::current_exe()
                 .map(|p| p.to_string_lossy().into_owned())
-                .unwrap_or_else(|_| "<path-to-notes-starter.exe>".into());
+                .unwrap_or_else(|_| "<path-to-droryx.exe>".into());
             let command = fallback_command(&exe, self.config.lan.port);
             ui.label("Or copy this into an administrator terminal:");
             ui.monospace(&command);

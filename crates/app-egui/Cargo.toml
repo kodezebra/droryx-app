@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "egui desktop binary: host and client in one executable"
 
 [[bin]]
-name = "notes-starter"
+name = "droryx"
 path = "src/main.rs"
 
 [dependencies]

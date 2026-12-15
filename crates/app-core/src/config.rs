@@ -1,9 +1,9 @@
 use lan_net::LanConfig;
 use std::path::{Path, PathBuf};
 
-/// The one place a cloned starter changes its product identity.
-/// Everything product-shaped (app id, discovery name, port, db file)
-/// is set here; delete the notes modules and write yours.
+/// DrOryx product identity: app id, discovery name, port, db file.
+/// Everything product-shaped is set here; the `notes` modules are the
+/// example domain a real product replaces.
 #[derive(Clone, Debug)]
 pub struct ProductConfig {
     pub lan: LanConfig,
@@ -11,11 +11,12 @@ pub struct ProductConfig {
 }
 
 impl ProductConfig {
-    /// Example identity for the notes starter. Change for a real product.
-    pub fn notes_example() -> Self {
+    /// DrOryx identity. App id and service type isolate its tokens and
+    /// discovery from other products on the same LAN.
+    pub fn droryx() -> Self {
         Self {
-            lan: LanConfig::new("com.example.notes", "Notes Starter", "_notes._tcp"),
-            db_name: "notes-starter.db".to_string(),
+            lan: LanConfig::new("com.droryx.app", "DrOryx", "_droryx._tcp"),
+            db_name: "droryx.db".to_string(),
         }
     }
 
@@ -30,9 +31,9 @@ impl ProductConfig {
     }
 }
 
-/// Platform data dir for the starter (`%APPDATA%`, `~/Library/…`, `~/.local/share/…`).
+/// Platform data dir for DrOryx (`%APPDATA%`, `~/Library/…`, `~/.local/share/…`).
 pub fn default_data_dir() -> PathBuf {
     let base = dirs::data_dir()
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-    base.join("notes-starter")
+    base.join("droryx")
 }

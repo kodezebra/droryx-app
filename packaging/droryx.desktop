@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DrOryx
+Comment=DrOryx — local-first desktop app for one computer or a small LAN
+Exec=droryx
+Icon=droryx
+Categories=Office;Utility;
+Terminal=false

@@ -24,10 +24,7 @@ pub fn run_check(
         }
     };
 
-    println!(
-        "notes-starter {} diagnostic check",
-        env!("CARGO_PKG_VERSION")
-    );
+    println!("droryx {} diagnostic check", env!("CARGO_PKG_VERSION"));
     let dir_ok = std::fs::create_dir_all(data_dir).is_ok()
         && std::fs::write(data_dir.join(".check-write"), b"ok").is_ok();
     if dir_ok {
@@ -101,7 +98,7 @@ pub fn serve_only(
                 None
             }
         };
-    println!("notes-starter serve-only listening on {addr} (Ctrl+C to stop)");
+    println!("droryx serve-only listening on {addr} (Ctrl+C to stop)");
     tracing::info!("serve-only listening on {addr}");
     let result = rt.block_on(lan_net::server::serve_on(listener, build_router(state)));
     if let Some(advertiser) = &advertiser {

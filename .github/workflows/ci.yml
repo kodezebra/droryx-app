@@ -56,7 +56,7 @@ jobs:
         run: |
           $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $dumpbin) { Write-Warning "dumpbin not found, skipping DLL audit"; exit 0 }
-          $deps = & $dumpbin.FullName /dependents target\debug\notes-starter.exe
+          $deps = & $dumpbin.FullName /dependents target\debug\droryx.exe
           $deps
           if ($deps -match "VCRUNTIME|MSVCP|VULKAN|libssl|OPENSSL|LIBCRYPTO") {
             throw "Forbidden non-system DLL dependency found"
@@ -70,11 +70,11 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           New-Item -ItemType Directory -Force dist\windows | Out-Null
-          New-Item -ItemType File -Force dist\windows\notes-starter.exe | Out-Null
+          New-Item -ItemType File -Force dist\windows\droryx.exe | Out-Null
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           if (-not $iscc -or -not (Test-Path $iscc)) { throw "ISCC not found" }
-          & $iscc /DMyAppVersion=0.0.0 packaging\windows\notes-starter.iss
+          & $iscc /DMyAppVersion=0.0.0 packaging\windows\droryx.iss
           if ($LASTEXITCODE -ne 0) { throw "installer validation failed" }
 
       - name: Launch smoke test (Windows)
@@ -88,7 +88,7 @@ jobs:
           # real Windows hardware is verified manually on a clean VM.
           $dir = Join-Path $env:RUNNER_TEMP "notes-smoke"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          $proc = Start-Process .\target\debug\notes-starter.exe `
+          $proc = Start-Process .\target\debug\droryx.exe `
             -ArgumentList '--mode','host','--serve-only','--data-dir',$dir,'--port','18788' `
             -PassThru -WindowStyle Hidden
           $health = $null
@@ -106,7 +106,7 @@ jobs:
             if (-not $healthy) {
               $log = Join-Path $dir "app.log"
               if (Test-Path $log) { Get-Content $log }
-              throw "notes-starter did not become healthy (exited=$($proc.HasExited))"
+              throw "droryx did not become healthy (exited=$($proc.HasExited))"
             }
             Write-Host "smoke test healthy: $health"
           } finally {

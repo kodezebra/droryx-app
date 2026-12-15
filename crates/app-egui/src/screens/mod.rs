@@ -1,6 +1,7 @@
 pub mod app_shell;
 pub mod billing_screen;
 pub mod clinic_state;
+pub mod clinical_catalog;
 pub mod consultation_screen;
 pub mod dashboard_screen;
 pub mod host_banner;

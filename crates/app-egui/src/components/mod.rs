@@ -24,6 +24,45 @@ pub fn section_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) 
     })
 }
 
+/// Compact toggleable chip used by inline type-ahead search results and
+/// 1-click form presets (stride/clinic pattern — no floating popups).
+pub fn chip_toggle(ui: &mut egui::Ui, label: &str, active: bool) -> bool {
+    let palette = shared_ui::theme::current(ui.ctx());
+    let fill = if active {
+        palette.accent_soft
+    } else {
+        palette.surface
+    };
+    let text_color = if active { palette.accent } else { palette.text };
+    let stroke = if active {
+        palette.accent
+    } else {
+        palette.border
+    };
+    ui.add(
+        egui::Button::new(
+            egui::RichText::new(label)
+                .size(shared_ui::tokens::TYPE.small)
+                .color(text_color),
+        )
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0, stroke))
+        .corner_radius(egui::CornerRadius::same(shared_ui::tokens::RADII.sm as u8)),
+    )
+    .clicked()
+}
+
+/// Calm inline anomaly pill (`danger` when severe, `warning` otherwise).
+pub fn anomaly_pill(ui: &mut egui::Ui, label: &str, severe: bool) {
+    let palette = shared_ui::theme::current(ui.ctx());
+    let color = if severe {
+        palette.danger
+    } else {
+        palette.warning
+    };
+    shared_ui::components::badge(ui, label, color);
+}
+
 /// Responsive filter/search input filling available width up to `max_width`.
 pub fn filter_field(
     ui: &mut egui::Ui,

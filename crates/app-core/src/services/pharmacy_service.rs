@@ -53,7 +53,7 @@ impl PharmacyService {
     }
 
     pub fn receive_stock(&self, input: ReceiveStockInput, actor: &str) -> Result<StockBatch> {
-        validate_receive(&input)?;
+        let expiry_date = validate_receive(&input)?;
         let mut db = self.db.lock().expect("db lock poisoned");
         let tx = db.transaction()?;
         pharmacy_repo::require_medicine(&tx, input.medicine_id)?;
@@ -61,7 +61,7 @@ impl PharmacyService {
             id: Uuid::new_v4(),
             medicine_id: input.medicine_id,
             batch_number: input.batch_number.trim().to_string(),
-            expiry_date: input.expiry_date.trim().to_string(),
+            expiry_date,
             purchase_price: input.purchase_price,
             selling_price: input.selling_price,
             quantity_received: input.quantity,

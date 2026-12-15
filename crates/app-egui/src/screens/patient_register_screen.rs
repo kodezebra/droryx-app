@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::date_picker::date_field;
 use crate::components::{combo_field, field, form_column, form_grid_2, section_card};
 use app_core::domain::patients::{PatientInput, BLOOD_GROUPS};
 use uuid::Uuid;
@@ -27,7 +28,7 @@ impl NotesApp {
                 form_grid_2(ui, |cols| {
                     field(&mut cols[0], "First name", &mut self.clinic.p_first, "e.g. Jane", true);
                     field(&mut cols[0], "Middle name", &mut self.clinic.p_middle, "Optional", false);
-                    field(&mut cols[0], "Date of birth", &mut self.clinic.p_dob, "YYYY-MM-DD (optional)", false);
+                    date_field(&mut cols[0], "Date of birth", &mut self.clinic.p_dob, &mut self.clinic.dob_picker, false, "dob_picker");
                     field(&mut cols[0], "Phone", &mut self.clinic.p_phone, "07…", false);
                     field(&mut cols[1], "Last name", &mut self.clinic.p_last, "e.g. Doe", true);
                     combo_field(&mut cols[1], "Sex", &mut self.clinic.p_sex, &["F", "M"], "sex");

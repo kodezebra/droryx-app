@@ -1,3 +1,4 @@
+pub mod date_picker;
 pub mod status;
 pub mod table;
 

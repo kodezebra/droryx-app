@@ -1,4 +1,5 @@
 use crate::app::{NotesApp, Screen};
+use crate::components::date_picker::date_field;
 use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
@@ -236,19 +237,13 @@ impl NotesApp {
                 ui.add_space(8.0);
                 form_column(ui, 560.0, |ui| {
                     form_grid_2(ui, |cols| {
-                        field(
+                        date_field(
                             &mut cols[0],
                             "Date",
                             &mut self.clinic.appt_date,
-                            "YYYY-MM-DD",
+                            &mut self.clinic.appt_picker,
                             true,
-                        );
-                        field(
-                            &mut cols[0],
-                            "Time",
-                            &mut self.clinic.appt_time,
-                            "HH:MM (optional)",
-                            false,
+                            "appt_picker",
                         );
                         field(
                             &mut cols[1],

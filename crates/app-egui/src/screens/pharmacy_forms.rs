@@ -1,4 +1,5 @@
 use crate::app::NotesApp;
+use crate::components::date_picker::date_field;
 use crate::components::{field, form_column, form_grid_2, section_card};
 
 impl NotesApp {
@@ -117,19 +118,13 @@ impl NotesApp {
                         "Whole units",
                         true,
                     );
-                    field(
+                    date_field(
                         &mut cols[1],
                         "Expiry date",
                         &mut self.clinic.s_expiry,
-                        "YYYY-MM-DD",
+                        &mut self.clinic.expiry_picker,
                         true,
-                    );
-                    field(
-                        &mut cols[1],
-                        "Selling price (UGX)",
-                        &mut self.clinic.s_selling,
-                        "0",
-                        false,
+                        "expiry_picker",
                     );
                 });
                 ui.add_space(12.0);

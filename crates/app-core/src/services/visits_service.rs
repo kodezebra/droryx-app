@@ -25,17 +25,28 @@ impl VisitsService {
     // -- Appointments -------------------------------------------------
 
     pub fn create_appointment(&self, input: AppointmentInput, actor: &str) -> Result<Appointment> {
-        if chrono::NaiveDate::parse_from_str(&input.appointment_date, "%Y-%m-%d").is_err() {
-            return Err(AppError::validation("appointment date must be YYYY-MM-DD"));
-        }
+        let appointment_date = crate::domain::dates::normalize_date(&input.appointment_date)
+            .map_err(|_| {
+                AppError::validation(
+                    "appointment date must be a valid date (e.g. 2026-12-15 or 15/12/2026)",
+                )
+            })?;
+        let appointment_time = match &input.appointment_time {
+            Some(raw) if !raw.trim().is_empty() => {
+                Some(crate::domain::dates::parse_time(raw).map_err(|_| {
+                    AppError::validation("appointment time must look like 09:00 or 9:30 AM")
+                })?)
+            }
+            _ => None,
+        };
         let mut db = self.db.lock().expect("db lock poisoned");
         let tx = db.transaction()?;
         patients_repo::require(&tx, input.patient_id)?;
         let appt = Appointment {
             id: Uuid::new_v4(),
             patient_id: input.patient_id,
-            appointment_date: input.appointment_date,
-            appointment_time: input.appointment_time.filter(|t| !t.trim().is_empty()),
+            appointment_date,
+            appointment_time,
             reason: input.reason.filter(|r| !r.trim().is_empty()),
             status: APPT_BOOKED.to_string(),
             created_by: Some(actor.to_string()),

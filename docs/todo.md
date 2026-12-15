@@ -15,20 +15,27 @@ pilot (step 3) passes.
 
 ## Phase 4 gaps — safety (before new features)
 
-- [ ] Backup **restore** drill: swap `droryx.db` for a `VACUUM INTO`
+- [x] Backup **restore** drill: swap `droryx.db` for a `VACUUM INTO`
       backup with the app closed; verify patients/encounters/audit
       intact. Document the procedure (Settings screen text).
-- [ ] Concurrency race test: two HTTP clients dispensing the same
+      (`crates/app-core/tests/restore_backup.rs`; procedure in
+      Settings → Your data.)
+- [x] Concurrency race test: two HTTP clients dispensing the same
       prescription and paying the same invoice simultaneously —
-      exactly one must win; stock/balance must stay consistent
-      (host mutex + idempotency + counters are designed for this,
-      unproven under race).
+      exactly one must win; stock/balance must stay consistent.
+      (`crates/app-core/tests/concurrency_race.rs` — passes.)
 - [ ] Two-instance manual run: `--serve-only` host in one data dir +
       second instance (`--mode client --data-dir ./client-data`),
       pair by hand, run the full workflow across both windows
       (discovery, pairing UX, reconnect after host restart).
-- [ ] Screen-file sizes: `queue_screen.rs` / `patients_screen.rs`
-      are ~319 lines (limit ~300) — split when next touched.
+      *Owner task (needs GUI clicks). Partially implies: serve-only
+      host smoke verified 2026-12-15 (`/api/v1/health` 200 +
+      identity, `/api/v1/patients` 401 unauthenticated, fresh DB in
+      its own data dir). The full HTTP workflow incl. pairing is
+      covered by `clinic_workflow.rs`.*
+- [x] Screen-file sizes: `queue_screen.rs` / `patients_screen.rs`
+      were ~319 lines (limit ~300) — split into
+      `queue_context_screen.rs` / `patient_context_screen.rs`.
 
 ## Phase 5 — pilot (gate for first tag)
 

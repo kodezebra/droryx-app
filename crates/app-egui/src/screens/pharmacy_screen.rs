@@ -1,9 +1,11 @@
 use crate::app::NotesApp;
 use crate::components::status::status_badge;
 use crate::components::table::{
-    cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
+    cell_pad, data_table, fixed, flex, header_label, header_label_right, number_cell,
+    number_cell_colored, table_empty, table_toolbar, text_cell, HEADER_HEIGHT, ROW_HEIGHT,
 };
-use crate::components::{empty_hint, pane_left_width, section_card, wide_enough};
+use crate::components::{empty_hint, pane_left_width, section_card, wide_enough, PANE_BREAKPOINT};
+use crate::screens::clinic_state::PharmacyTab;
 use app_core::domain::pharmacy::{MedicineInput, ReceiveStockInput};
 use uuid::Uuid;
 
@@ -21,9 +23,7 @@ impl NotesApp {
         if !self.ensure_connected(ui) {
             return;
         }
-        ui.heading("Pharmacy");
-        ui.add_space(8.0);
-        if wide_enough(ui, 900.0) {
+        if wide_enough(ui, PANE_BREAKPOINT) {
             let left_w = pane_left_width(ui.available_width(), 520.0);
             egui_extras::StripBuilder::new(ui)
                 .size(egui_extras::Size::exact(left_w))
@@ -34,13 +34,21 @@ impl NotesApp {
                         egui::Frame::new()
                             .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
                             .show(ui, |ui| {
-                                egui::ScrollArea::vertical().show(ui, |ui| {
-                                    self.stock_table(ui, 300.0);
-                                    ui.add_space(16.0);
-                                    self.medicine_form(ui);
-                                    ui.add_space(16.0);
-                                    self.receive_form(ui);
-                                });
+                                self.pharmacy_tab_bar(ui);
+                                ui.add_space(shared_ui::tokens::SPACING.sm);
+                                match self.clinic.pharmacy_tab {
+                                    PharmacyTab::Stock => self.stock_table(ui, f32::INFINITY),
+                                    PharmacyTab::AddMedicine => {
+                                        egui::ScrollArea::vertical().show(ui, |ui| {
+                                            self.medicine_form(ui);
+                                        });
+                                    }
+                                    PharmacyTab::ReceiveStock => {
+                                        egui::ScrollArea::vertical().show(ui, |ui| {
+                                            self.receive_form(ui);
+                                        });
+                                    }
+                                }
                             });
                     });
                     strip.cell(|ui| {
@@ -56,14 +64,54 @@ impl NotesApp {
                 crate::components::page(ui, 760.0, |ui| {
                     self.pending_section(ui);
                     ui.add_space(16.0);
-                    self.stock_table(ui, 260.0);
-                    ui.add_space(16.0);
-                    self.medicine_form(ui);
-                    ui.add_space(16.0);
-                    self.receive_form(ui);
+                    self.pharmacy_tab_bar(ui);
+                    ui.add_space(shared_ui::tokens::SPACING.sm);
+                    match self.clinic.pharmacy_tab {
+                        PharmacyTab::Stock => self.stock_table(ui, 320.0),
+                        PharmacyTab::AddMedicine => self.medicine_form(ui),
+                        PharmacyTab::ReceiveStock => self.receive_form(ui),
+                    }
                 });
             });
         }
+    }
+
+    fn pharmacy_tab_bar(&mut self, ui: &mut egui::Ui) {
+        let palette = shared_ui::theme::current(ui.ctx());
+        ui.horizontal_wrapped(|ui| {
+            for (tab, label) in [
+                (PharmacyTab::Stock, "Stock"),
+                (PharmacyTab::AddMedicine, "Add medicine"),
+                (PharmacyTab::ReceiveStock, "Receive stock"),
+            ] {
+                let active = self.clinic.pharmacy_tab == tab;
+                let fill = if active {
+                    palette.accent_soft
+                } else {
+                    palette.surface
+                };
+                let text_color = if active {
+                    palette.accent
+                } else {
+                    palette.text_muted
+                };
+                let btn = egui::Button::new(egui::RichText::new(label).color(text_color).strong())
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        if active {
+                            palette.accent
+                        } else {
+                            palette.border
+                        },
+                    ))
+                    .corner_radius(egui::CornerRadius::same(shared_ui::tokens::RADII.sm as u8))
+                    .min_size(egui::vec2(0.0, 32.0));
+                if ui.add(btn).clicked() {
+                    self.clinic.pharmacy_tab = tab;
+                }
+            }
+        });
     }
 
     fn pending_section(&mut self, ui: &mut egui::Ui) {
@@ -120,87 +168,104 @@ impl NotesApp {
     }
 
     fn stock_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
-        ui.label(shared_ui::components::semibold("Stock").size(18.0));
-        ui.add_space(6.0);
-        shared_ui::components::text_field(
-            ui,
-            &mut self.clinic.stock_filter,
-            "Filter by code or name…",
-            280.0,
-        );
-        ui.add_space(6.0);
-        let needle = self.clinic.stock_filter.trim().to_lowercase();
-        let medicines: Vec<_> = self
-            .clinic
-            .medicines
-            .iter()
-            .filter(|stock| {
-                needle.is_empty()
-                    || stock.medicine.code.to_lowercase().contains(&needle)
-                    || stock.medicine.name.to_lowercase().contains(&needle)
-                    || stock
-                        .medicine
-                        .generic_name
-                        .as_deref()
-                        .unwrap_or("")
-                        .to_lowercase()
-                        .contains(&needle)
-            })
-            .cloned()
-            .collect();
-        if medicines.is_empty() {
-            ui.label("No medicines yet. Add one below.");
-            return;
-        }
-        data_table(ui)
-            .column(fixed(92.0))
-            .column(flex())
-            .column(fixed(84.0))
-            .column(fixed(112.0))
-            .max_scroll_height(max_height)
-            .header(HEADER_HEIGHT, |mut header| {
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Code")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Medicine")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Stock")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Nearest expiry")));
-            })
-            .body(|mut body| {
-                for stock in &medicines {
-                    body.row(ROW_HEIGHT, |mut row| {
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.label(egui::RichText::new(&stock.medicine.code).strong());
+        let palette = shared_ui::theme::current(ui.ctx());
+        let total = self.clinic.medicines.len();
+        section_card(ui, |ui| {
+            table_toolbar(
+                ui,
+                &format!("Stock ({total})"),
+                &mut self.clinic.stock_filter,
+                "Filter code or name…",
+            );
+            let needle = self.clinic.stock_filter.trim().to_lowercase();
+            let medicines: Vec<_> = self
+                .clinic
+                .medicines
+                .iter()
+                .filter(|stock| {
+                    needle.is_empty()
+                        || stock.medicine.code.to_lowercase().contains(&needle)
+                        || stock.medicine.name.to_lowercase().contains(&needle)
+                        || stock
+                            .medicine
+                            .generic_name
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_lowercase()
+                            .contains(&needle)
+                })
+                .cloned()
+                .collect();
+            if medicines.is_empty() {
+                if self.clinic.medicines.is_empty() {
+                    table_empty(ui, "No medicines yet. Add one below.");
+                } else {
+                    table_empty(ui, "No medicines match this filter.");
+                }
+                return;
+            }
+            data_table(ui)
+                .column(fixed(92.0))
+                .column(flex().at_least(160.0))
+                .column(fixed(84.0))
+                .column(fixed(112.0))
+                .max_scroll_height(max_height)
+                .header(HEADER_HEIGHT, |mut header| {
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Code")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Medicine")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label_right(ui, "Stock")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Nearest expiry")));
+                })
+                .body(|mut body| {
+                    for stock in &medicines {
+                        let mut sub = stock.medicine.unit.clone();
+                        if let Some(generic) = &stock.medicine.generic_name {
+                            sub.push_str(&format!(" · {generic}"));
+                        }
+                        let qty_str = stock.quantity_remaining.to_string();
+                        let med_tip = match &stock.medicine.generic_name {
+                            Some(generic) => {
+                                format!(
+                                    "{} · {} · {}",
+                                    stock.medicine.name, stock.medicine.unit, generic
+                                )
+                            }
+                            None => format!("{} · {}", stock.medicine.name, stock.medicine.unit),
+                        };
+                        body.row(ROW_HEIGHT, |mut row| {
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    text_cell(ui, &stock.medicine.code, true);
+                                });
                             });
-                        });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(&stock.medicine.name);
-                                    let mut sub = stock.medicine.unit.clone();
-                                    if let Some(generic) = &stock.medicine.generic_name {
-                                        sub.push_str(&format!(" · {generic}"));
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    ui.add(egui::Label::new(&stock.medicine.name).truncate())
+                                        .on_hover_text(&med_tip);
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    if stock.quantity_remaining <= 5 {
+                                        number_cell_colored(ui, &qty_str, palette.warning.into());
+                                    } else {
+                                        number_cell(ui, &qty_str);
                                     }
-                                    ui.label(
-                                        egui::RichText::new(sub)
-                                            .small()
-                                            .color(ui.visuals().weak_text_color()),
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    text_cell(
+                                        ui,
+                                        stock.nearest_expiry.as_deref().unwrap_or("—"),
+                                        false,
                                     );
                                 });
                             });
                         });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                number_cell(ui, &stock.quantity_remaining.to_string());
-                            });
-                        });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.label(stock.nearest_expiry.as_deref().unwrap_or("—"));
-                            });
-                        });
-                    });
-                }
-            });
+                    }
+                });
+        });
     }
 
     fn dispense_prescription(&mut self, prescription_id: Uuid) {

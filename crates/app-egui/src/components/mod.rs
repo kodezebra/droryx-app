@@ -6,18 +6,33 @@ pub mod time_picker;
 use shared_ui::components as ui;
 use shared_ui::tokens::SPACING;
 
+/// Minimum available width for side-by-side table + detail panes.
+/// Keeps the left worklist table wide enough that fixed + flex
+/// columns never collapse or clip action buttons.
+pub const PANE_BREAKPOINT: f32 = 1040.0;
+
 /// A card whose width is determined by its container: it always
 /// fills the container's inner width (same width for every card in
 /// the same vertical stack), never sizes to its content. Use this
 /// for every clinic section card instead of calling `shared_ui`'s
 /// card directly, so widths stay uniform within a layout.
 pub fn section_card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let width = ui.available_width();
-    ui.vertical(|ui| {
-        ui.set_width(width);
-        ui::card(ui, add)
+    let inner = (ui.available_width() - 2.0 * SPACING.lg - 2.0).max(0.0);
+    ui::card(ui, |ui| {
+        ui.set_width(inner);
+        add(ui)
     })
-    .inner
+}
+
+/// Responsive filter/search input filling available width up to `max_width`.
+pub fn filter_field(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    hint: &str,
+    max_width: f32,
+) -> egui::Response {
+    let width = ui.available_width().min(max_width).max(120.0);
+    ui::text_field(ui, value, hint, width)
 }
 
 /// Constrain content to a left-aligned column of at most `max_width`

@@ -1,8 +1,11 @@
 use crate::app::{NotesApp, Screen};
 use crate::components::table::{
-    cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
+    cell_pad, data_table, fixed, flex, header_label, header_label_right, link_cell, text_cell,
+    HEADER_HEIGHT, ROW_HEIGHT,
 };
-use crate::components::{empty_hint, pane_left_width, wide_enough};
+use crate::components::{
+    empty_hint, filter_field, pane_left_width, section_card, wide_enough, PANE_BREAKPOINT,
+};
 use app_core::domain::patients::Patient;
 use uuid::Uuid;
 
@@ -27,7 +30,7 @@ impl NotesApp {
         // Search row.
         let mut refresh = false;
         ui.horizontal(|ui| {
-            let response = shared_ui::components::text_field(
+            let response = filter_field(
                 ui,
                 &mut self.clinic.patient_search,
                 "Search name, number or phone…",
@@ -54,7 +57,7 @@ impl NotesApp {
         ui.add_space(8.0);
 
         let mut open_visit: Option<Uuid> = None;
-        if wide_enough(ui, 900.0) {
+        if wide_enough(ui, PANE_BREAKPOINT) {
             // Inline strip: one outer closure owns `self`, the cells
             // borrow it sequentially (two separate pane closures would
             // both need &mut self at once).
@@ -100,63 +103,87 @@ impl NotesApp {
     /// Patients worklist table. Returns the patient whose Details
     /// button was clicked, if any.
     fn patients_table(&mut self, ui: &mut egui::Ui, max_height: f32) -> Option<Patient> {
-        ui.label(
-            shared_ui::components::semibold(format!("Patients ({})", self.clinic.patients.len()))
-                .size(18.0),
-        );
-        ui.add_space(6.0);
-        if self.clinic.patients.is_empty() {
-            empty_hint(ui, "No patients found. Register the first patient on the right — only name and sex are required.");
-            return None;
-        }
-        let patients = self.clinic.patients.clone();
         let mut selected: Option<Patient> = None;
-        data_table(ui)
-            .column(flex())
-            .column(fixed(88.0))
-            .column(fixed(104.0))
-            .max_scroll_height(max_height)
-            .header(HEADER_HEIGHT, |mut header| {
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Blood")));
-                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "")));
-            })
-            .body(|mut body| {
-                for patient in &patients {
-                    let captured = patient.clone();
-                    body.row(ROW_HEIGHT, |mut row| {
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(egui::RichText::new(patient.full_name()).strong());
-                                    let mut sub = patient.patient_number.clone();
-                                    if patient.allergies.as_deref().is_some_and(|a| !a.is_empty()) {
-                                        sub.push_str("  ·  ⚠ allergy");
+        let selected_id = self.clinic.selected_patient.as_ref().map(|p| p.id);
+        let patients = self.clinic.patients.clone();
+        section_card(ui, |ui| {
+            ui.label(
+                shared_ui::components::semibold(format!("Patients ({})", patients.len()))
+                    .size(16.0),
+            );
+            ui.add_space(shared_ui::tokens::SPACING.sm);
+            if patients.is_empty() {
+                empty_hint(ui, "No patients found. Register the first patient on the right — only name and sex are required.");
+                return;
+            }
+            data_table(ui)
+                .column(flex().at_least(180.0))
+                .column(fixed(72.0))
+                .column(fixed(96.0))
+                .max_scroll_height(max_height)
+                .header(HEADER_HEIGHT, |mut header| {
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Blood")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label_right(ui, "Action")));
+                })
+                .body(|mut body| {
+                    for patient in &patients {
+                        let captured = patient.clone();
+                        let is_selected = selected_id == Some(patient.id);
+                        let has_allergy =
+                            patient.allergies.as_deref().is_some_and(|a| !a.is_empty());
+                        let label = if has_allergy {
+                            format!("{}  ⚠", patient.full_name())
+                        } else {
+                            patient.full_name()
+                        };
+                        let tip = if has_allergy {
+                            format!(
+                                "{} · {} · ⚠ Allergy: {}",
+                                patient.full_name(),
+                                patient.patient_number,
+                                patient.allergies.as_deref().unwrap_or_default()
+                            )
+                        } else {
+                            format!("{} · {}", patient.full_name(), patient.patient_number)
+                        };
+                        body.row(ROW_HEIGHT, |mut row| {
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    if link_cell(ui, &label, is_selected, &tip) {
+                                        selected = Some(captured.clone());
                                     }
-                                    ui.label(
-                                        egui::RichText::new(sub)
-                                            .small()
-                                            .color(ui.visuals().weak_text_color()),
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    text_cell(
+                                        ui,
+                                        patient.blood_group.as_deref().unwrap_or("—"),
+                                        false,
+                                    );
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if shared_ui::components::secondary_compact(
+                                                ui, "Details",
+                                            )
+                                            .clicked()
+                                            {
+                                                selected = Some(captured.clone());
+                                            }
+                                        },
                                     );
                                 });
                             });
                         });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                ui.label(patient.blood_group.as_deref().unwrap_or("—"));
-                            });
-                        });
-                        row.col(|ui| {
-                            cell_pad(ui, |ui| {
-                                if shared_ui::components::secondary_compact(ui, "Details").clicked()
-                                {
-                                    selected = Some(captured.clone());
-                                }
-                            });
-                        });
-                    });
-                }
-            });
+                    }
+                });
+        });
         selected
     }
 }

@@ -9,8 +9,17 @@ use app_core::domain::patients::Patient;
 use app_core::domain::pharmacy::{MedicineStock, PrescriptionItemInput, PrescriptionView};
 use uuid::Uuid;
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum PharmacyTab {
+    #[default]
+    Stock,
+    AddMedicine,
+    ReceiveStock,
+}
+
 #[derive(Default)]
 pub struct ClinicUi {
+    pub pharmacy_tab: PharmacyTab,
     // Cached server data (refreshed by `load_clinic` / background poll).
     pub patients: Vec<Patient>,
     pub patient_search: String,

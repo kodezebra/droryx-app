@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: fmt/clippy/test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libgl1-mesa-dev libudev-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace
+
+      # Windows-only: prove the exe has no non-system DLLs, starts far
+      # enough to serve /health, and does not flash-and-close.
+      - name: Build app binary (Windows smoke test)
+        if: runner.os == 'Windows'
+        run: cargo build -p app-egui
+
+      - name: Audit DLL dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { Write-Warning "dumpbin not found, skipping DLL audit"; exit 0 }
+          $deps = & $dumpbin.FullName /dependents target\debug\notes-starter.exe
+          $deps
+          if ($deps -match "VCRUNTIME|MSVCP|VULKAN|libssl|OPENSSL|LIBCRYPTO") {
+            throw "Forbidden non-system DLL dependency found"
+          }
+
+      # Compile the installer against a placeholder exe so script/asset
+      # drift fails on PRs, not on release day. No release binary needed.
+      - name: Validate Windows installer script
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          New-Item -ItemType Directory -Force dist\windows | Out-Null
+          New-Item -ItemType File -Force dist\windows\notes-starter.exe | Out-Null
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not $iscc -or -not (Test-Path $iscc)) { throw "ISCC not found" }
+          & $iscc /DMyAppVersion=0.0.0 packaging\windows\notes-starter.iss
+          if ($LASTEXITCODE -ne 0) { throw "installer validation failed" }
+
+      - name: Launch smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Runners only have a basic display driver (OpenGL 1.1), which
+          # Glow rejects, so the GUI cannot start here. --serve-only runs
+          # the same host startup (DB, mDNS, HTTP) without a window; the
+          # health probe below is the assertion. Renderer behaviour on
+          # real Windows hardware is verified manually on a clean VM.
+          $dir = Join-Path $env:RUNNER_TEMP "notes-smoke"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $proc = Start-Process .\target\debug\notes-starter.exe `
+            -ArgumentList '--mode','host','--serve-only','--data-dir',$dir,'--port','18788' `
+            -PassThru -WindowStyle Hidden
+          $health = $null
+          try {
+            $healthy = $false
+            foreach ($i in 1..20) {
+              if ($proc.HasExited) { break }
+              $raw = & curl.exe -s --noproxy "*" http://127.0.0.1:18788/api/v1/health
+              if ($LASTEXITCODE -eq 0 -and $raw -match "com\.example\.notes") {
+                $health = $raw; $healthy = $true; break
+              }
+              Write-Host "health attempt $i failed (curl exit=$LASTEXITCODE): $raw"
+              Start-Sleep -Seconds 1
+            }
+            if (-not $healthy) {
+              $log = Join-Path $dir "app.log"
+              if (Test-Path $log) { Get-Content $log }
+              throw "notes-starter did not become healthy (exited=$($proc.HasExited))"
+            }
+            Write-Host "smoke test healthy: $health"
+          } finally {
+            if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+          }

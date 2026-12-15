@@ -1,0 +1,113 @@
+use crate::app::NotesApp;
+use app_core::domain::notes::{Note, NoteInput};
+use uuid::Uuid;
+
+pub struct EditorState {
+    pub note_id: Option<Uuid>,
+    pub title: String,
+    pub body: String,
+    pub error: String,
+    /// Stable across retries of this form so a double save can't duplicate.
+    pub idempotency_key: String,
+}
+
+impl EditorState {
+    pub fn new() -> Self {
+        Self {
+            note_id: None,
+            title: String::new(),
+            body: String::new(),
+            error: String::new(),
+            idempotency_key: Uuid::new_v4().to_string(),
+        }
+    }
+
+    pub fn from_note(note: &Note) -> Self {
+        Self {
+            note_id: Some(note.id),
+            title: note.title.clone(),
+            body: note.body.clone(),
+            error: String::new(),
+            idempotency_key: Uuid::new_v4().to_string(),
+        }
+    }
+}
+
+impl Default for EditorState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl NotesApp {
+    pub fn show_editor(&mut self, ui: &mut egui::Ui) {
+        let Some(editor) = self.editor.as_mut() else {
+            return;
+        };
+        ui.heading(if editor.note_id.is_some() {
+            "Edit note"
+        } else {
+            "New note"
+        });
+        ui.add_space(8.0);
+        shared_ui::components::unit_input(
+            ui,
+            "Title",
+            &mut editor.title,
+            "Note title",
+            "",
+            None,
+            360.0,
+        );
+        ui.add_space(8.0);
+        shared_ui::components::field_label(ui, "Body");
+        shared_ui::components::text_area(ui, &mut editor.body, "Write here…", 140.0);
+        shared_ui::components::inline_error(
+            ui,
+            (!editor.error.is_empty()).then_some(editor.error.as_str()),
+        );
+        let mut save = false;
+        let mut cancel = false;
+        shared_ui::components::footer(ui, |ui| {
+            save = shared_ui::components::primary_button(ui, "Save").clicked();
+            cancel = shared_ui::components::secondary_button(ui, "Cancel").clicked();
+        });
+        if cancel {
+            self.editor = None;
+            return;
+        }
+        if save {
+            self.save_editor();
+        }
+    }
+
+    fn save_editor(&mut self) {
+        let Some(editor) = self.editor.as_ref() else {
+            return;
+        };
+        let input = NoteInput {
+            title: editor.title.clone(),
+            body: editor.body.clone(),
+        };
+        let key = editor.idempotency_key.clone();
+        let note_id = editor.note_id;
+        let Some(adapter) = self.adapter.as_ref() else {
+            self.editor.as_mut().expect("editor").error = "Not connected".into();
+            return;
+        };
+        let result = match note_id {
+            Some(id) => adapter.update(&self.rt, id, input),
+            None => adapter.create(&self.rt, input, &key),
+        };
+        match result {
+            Ok(_) => {
+                self.status = "Note saved.".into();
+                self.editor = None;
+                self.needs_refresh = true;
+            }
+            Err(message) => {
+                self.editor.as_mut().expect("editor").error = message;
+            }
+        }
+    }
+}

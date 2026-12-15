@@ -92,6 +92,7 @@ pub struct ClinicUi {
     pub rx_items: Vec<PrescriptionItemInput>,
 
     // Medicine catalogue form.
+    pub m_search: String,
     pub m_code: String,
     pub m_name: String,
     pub m_generic: String,
@@ -100,6 +101,7 @@ pub struct ClinicUi {
     pub m_unit: String,
 
     // Receive-stock form.
+    pub s_search: String,
     pub s_medicine_id: Option<Uuid>,
     pub s_batch: String,
     pub s_expiry: String,

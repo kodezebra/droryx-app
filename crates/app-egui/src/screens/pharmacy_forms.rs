@@ -1,13 +1,57 @@
 use crate::app::NotesApp;
 use crate::components::date_picker::date_field;
-use crate::components::{field, form_column, form_grid_2, section_card};
+use crate::components::{chip_toggle, field, form_column, form_grid_2, section_card};
+use crate::screens::clinical_catalog::{medicine_search_matches, search_common_medicines};
 
 impl NotesApp {
     pub(crate) fn medicine_form(&mut self, ui: &mut egui::Ui) {
         section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold("Add medicine"));
             ui.add_space(10.0);
+            let duplicate_code = {
+                let code = self.clinic.m_code.trim().to_string();
+                !code.is_empty()
+                    && self
+                        .clinic
+                        .medicines
+                        .iter()
+                        .any(|s| s.medicine.code.eq_ignore_ascii_case(&code))
+            };
             form_column(ui, 560.0, |ui| {
+                field(
+                    ui,
+                    "Search common medicines",
+                    &mut self.clinic.m_search,
+                    "Type name, brand or class — e.g. panadol, coartem…",
+                    true,
+                );
+                let matches = search_common_medicines(&self.clinic.m_search);
+                if !matches.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for common in matches {
+                            let label = if common.strength.is_empty() {
+                                common.name.to_string()
+                            } else {
+                                format!("{} {}", common.name, common.strength)
+                            };
+                            if chip_toggle(ui, &label, false) {
+                                self.clinic.m_code = common.code.to_string();
+                                self.clinic.m_name = common.name.to_string();
+                                self.clinic.m_generic = common.generic_name.to_string();
+                                self.clinic.m_strength = common.strength.to_string();
+                                self.clinic.m_form = common.dosage_form.to_string();
+                                self.clinic.m_unit = common.unit.to_string();
+                            }
+                        }
+                    });
+                }
+                if duplicate_code {
+                    shared_ui::components::caption(
+                        ui,
+                        "A medicine with this code is already in the catalogue.",
+                    );
+                }
+                ui.add_space(6.0);
                 form_grid_2(ui, |cols| {
                     field(
                         &mut cols[0],
@@ -72,29 +116,43 @@ impl NotesApp {
                     .clinic
                     .s_medicine_id
                     .and_then(|id| medicines.iter().find(|m| m.medicine.id == id))
-                    .map(|m| m.medicine.name.clone())
-                    .unwrap_or_else(|| "Choose medicine".to_string());
-                ui.vertical(|ui| {
-                    shared_ui::components::field_label(ui, "Medicine");
-                    ui.add_space(4.0);
-                    egui::ComboBox::from_id_salt("receive_medicine")
-                        .selected_text(selected_name)
-                        .width(ui.available_width())
-                        .show_ui(ui, |ui| {
-                            for stock in &medicines {
-                                let id = stock.medicine.id;
-                                if ui
-                                    .selectable_label(
-                                        self.clinic.s_medicine_id == Some(id),
-                                        &stock.medicine.name,
-                                    )
-                                    .clicked()
-                                {
-                                    self.clinic.s_medicine_id = Some(id);
-                                }
-                            }
-                        });
+                    .map(|m| m.medicine.name.clone());
+                field(
+                    ui,
+                    "Medicine",
+                    &mut self.clinic.s_search,
+                    "Type name, code or generic…",
+                    true,
+                );
+                let needle = self.clinic.s_search.trim().to_lowercase();
+                let matches: Vec<_> = medicines
+                    .iter()
+                    .filter(|stock| {
+                        medicine_search_matches(
+                            &stock.medicine.name,
+                            &stock.medicine.code,
+                            stock.medicine.generic_name.as_deref(),
+                            &needle,
+                        )
+                    })
+                    .take(6)
+                    .collect();
+                ui.horizontal_wrapped(|ui| {
+                    for stock in matches {
+                        let id = stock.medicine.id;
+                        let active = self.clinic.s_medicine_id == Some(id);
+                        let label =
+                            format!("{} ({})", stock.medicine.name, stock.quantity_remaining);
+                        if chip_toggle(ui, &label, active) {
+                            self.clinic.s_medicine_id = Some(id);
+                        }
+                    }
                 });
+                if medicines.is_empty() {
+                    shared_ui::components::caption(ui, "No medicines yet — add one first.");
+                } else if let Some(selected_name) = &selected_name {
+                    shared_ui::components::caption(ui, &format!("Selected: {selected_name}"));
+                }
                 ui.add_space(10.0);
                 form_grid_2(ui, |cols| {
                     field(

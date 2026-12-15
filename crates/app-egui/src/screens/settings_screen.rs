@@ -118,7 +118,10 @@ impl NotesApp {
                 if self.is_host || self.is_standalone {
                     ui.label(
                         "A database backup is a consistent snapshot file you can keep \
-                         somewhere safe. It does not replace the live database.",
+                         somewhere safe. To restore: close DrOryx, keep a copy of \
+                         the current droryx.db just in case, replace it with the \
+                         backup file, then reopen. Restoring rolls back to the \
+                         backup moment — records created after it are lost.",
                     );
                     ui.add_space(6.0);
                     if ui::secondary_button(ui, "Back up database").clicked() {

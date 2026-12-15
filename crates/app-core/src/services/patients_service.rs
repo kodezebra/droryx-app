@@ -2,10 +2,10 @@
 //! handlers or screens. Numbers come from the host counter in the
 //! same transaction as the insert (no gaps from failed inserts).
 
-use crate::db::{patients_repo, support};
+use crate::db::{accounts_repo, patients_repo, support};
 use crate::domain::numbering;
 use crate::domain::patients::{validate, Patient, PatientInput};
-use crate::error::Result;
+use crate::error::{AppError, Result};
 use chrono::Utc;
 use rusqlite::Connection;
 use std::sync::{Arc, Mutex};
@@ -19,6 +19,18 @@ pub struct PatientsService {
 impl PatientsService {
     pub fn new(db: Arc<Mutex<Connection>>) -> Self {
         Self { db }
+    }
+
+    fn require_billing_account(conn: &Connection, account_id: Option<Uuid>) -> Result<()> {
+        if let Some(id) = account_id {
+            match accounts_repo::get_account(conn, id)? {
+                Some(account) if account.active => Ok(()),
+                Some(_) => Err(AppError::validation("billing account is inactive")),
+                None => Err(AppError::not_found("billing account not found")),
+            }
+        } else {
+            Ok(())
+        }
     }
 
     pub fn create(
@@ -37,6 +49,7 @@ impl PatientsService {
             }
         }
         let tx = db.transaction()?;
+        Self::require_billing_account(&tx, cleaned.billing_account_id)?;
         let seq = support::next_number(&tx, "patient")?;
         let now = Utc::now();
         let patient = Patient {
@@ -54,6 +67,7 @@ impl PatientsService {
             allergies: cleaned.allergies,
             blood_group: cleaned.blood_group,
             chronic_conditions: cleaned.chronic_conditions,
+            billing_account_id: cleaned.billing_account_id,
             created_at: now,
             updated_at: now,
         };
@@ -87,6 +101,7 @@ impl PatientsService {
         let cleaned = validate(&input)?;
         let mut db = self.db.lock().expect("db lock poisoned");
         let tx = db.transaction()?;
+        Self::require_billing_account(&tx, cleaned.billing_account_id)?;
         let mut patient = patients_repo::require(&tx, id)?;
         patient.first_name = cleaned.first_name;
         patient.middle_name = cleaned.middle_name;
@@ -100,6 +115,7 @@ impl PatientsService {
         patient.allergies = cleaned.allergies;
         patient.blood_group = cleaned.blood_group;
         patient.chronic_conditions = cleaned.chronic_conditions;
+        patient.billing_account_id = cleaned.billing_account_id;
         patient.updated_at = Utc::now();
         patients_repo::update(&tx, &patient)?;
         support::audit(

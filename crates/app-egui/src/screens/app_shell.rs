@@ -23,6 +23,7 @@ impl NotesApp {
             Screen::Consultation => "Consultation",
             Screen::Pharmacy => "Pharmacy",
             Screen::Billing => "Billing & Finance",
+            Screen::Accounts => "Company Accounts",
             Screen::Network => "Network",
             Screen::Settings => "Settings",
         }
@@ -77,6 +78,11 @@ impl NotesApp {
                     (Screen::Consultation, Icon::USER, "Consultation"),
                     (Screen::Pharmacy, Icon::PACKAGE, "Pharmacy"),
                     (Screen::Billing, Icon::RECEIPT, "Billing & Finance"),
+                    (
+                        Screen::Accounts,
+                        Icon::named("building-2").unwrap_or(Icon::CHART),
+                        "Accounts",
+                    ),
                 ];
                 for (screen, icon, label) in nav {
                     if shell::nav_item_icon(ui, self.screen == screen, icon, label).clicked() {
@@ -156,6 +162,7 @@ impl NotesApp {
             Screen::Consultation => self.show_consultation(ui),
             Screen::Pharmacy => self.show_pharmacy(ui),
             Screen::Billing => self.show_billing(ui),
+            Screen::Accounts => self.show_accounts(ui),
             Screen::Network => self.show_network(ui),
             Screen::Settings => self.show_settings(ui),
         });

@@ -3,7 +3,10 @@
 //! Payments are idempotent, partial-allowed, and never exceed the
 //! computed outstanding balance.
 
-use crate::db::{billing_repo, prescriptions_repo, support, visits_repo};
+use crate::db::{
+    accounts_repo, billing_repo, patients_repo, prescriptions_repo, support, visits_repo,
+};
+use crate::domain::accounts::compute_due_date;
 use crate::domain::billing::*;
 use crate::domain::numbering;
 use crate::error::{AppError, Result};
@@ -22,12 +25,13 @@ impl BillingService {
         Self { db }
     }
 
-    fn detail_with(conn: &Connection, invoice_id: Uuid) -> Result<InvoiceDetail> {
+    pub(crate) fn detail_with(conn: &Connection, invoice_id: Uuid) -> Result<InvoiceDetail> {
         let invoice = billing_repo::require_invoice(conn, invoice_id)?;
         let paid = billing_repo::paid_sum(conn, invoice_id)?;
         Ok(InvoiceDetail {
             items: billing_repo::list_items(conn, invoice_id)?,
             payments: billing_repo::list_payments(conn, invoice_id)?,
+            paid_total: paid,
             balance: invoice.total - paid,
             invoice,
         })
@@ -46,6 +50,23 @@ impl BillingService {
             return Self::detail_with(&tx, existing.id);
         }
         let encounter = visits_repo::require_encounter(&tx, encounter_id)?;
+        // Patient linked to a company account? Bill the visit there
+        // (active accounts only) with the terms due date attached.
+        let patient = patients_repo::require(&tx, encounter.patient_id)?;
+        let (billing_account_id, due_date) = match patient.billing_account_id {
+            Some(account_id) => match accounts_repo::get_account(&tx, account_id)? {
+                Some(account) if account.active => {
+                    let due = compute_due_date(
+                        &account.payment_terms,
+                        account.terms_days,
+                        chrono::Local::now().date_naive(),
+                    )?;
+                    (Some(account_id), Some(due))
+                }
+                _ => (None, None),
+            },
+            None => (None, None),
+        };
         let year = numbering::today_year();
         let seq = support::next_number(&tx, &format!("invoice:{year}"))?;
         let invoice = Invoice {
@@ -56,7 +77,10 @@ impl BillingService {
             status: INV_UNPAID.to_string(),
             subtotal: 0,
             discount: 0,
+            discount_reason: None,
             total: 0,
+            billing_account_id,
+            due_date,
             created_by: Some(actor.to_string()),
             created_at: Utc::now(),
         };
@@ -95,6 +119,10 @@ impl BillingService {
         let items = billing_repo::list_items(&tx, invoice.id)?;
         let subtotal: i64 = items.iter().map(|i| i.total).sum();
         billing_repo::set_totals(&tx, invoice.id, subtotal, subtotal, INV_UNPAID)?;
+        if let Some(account_id) = billing_account_id {
+            // Earlier company credit settles this bill right away.
+            super::accounts_service::apply_unallocated_credit(&tx, account_id, actor)?;
+        }
         support::audit(
             &tx,
             actor,
@@ -164,6 +192,7 @@ impl BillingService {
                 .filter(|r| !r.is_empty()),
             received_by: Some(actor.to_string()),
             created_at: Utc::now(),
+            account_payment_id: None,
         };
         billing_repo::insert_payment(&tx, &payment)?;
         let new_paid = paid + payment.amount;
@@ -190,5 +219,165 @@ impl BillingService {
         }
         tx.commit()?;
         Ok(payment)
+    }
+
+    /// Apply (or replace) a flat UGX discount with an optional
+    /// reason. Blocked on PAID invoices; a discount may complete a
+    /// partial payment but never undercut what was already paid.
+    pub fn apply_discount(
+        &self,
+        invoice_id: Uuid,
+        input: DiscountInput,
+        actor: &str,
+    ) -> Result<InvoiceDetail> {
+        let reason = match input.reason.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(text) => {
+                if text.chars().count() > 200 {
+                    return Err(AppError::validation(
+                        "discount reason must be at most 200 characters",
+                    ));
+                }
+                Some(text.to_string())
+            }
+        };
+        let mut db = self.db.lock().expect("db lock poisoned");
+        let tx = db.transaction()?;
+        let invoice = billing_repo::require_invoice(&tx, invoice_id)?;
+        if invoice.status == INV_PAID {
+            return Err(AppError::validation("invoice is already paid"));
+        }
+        let paid = billing_repo::paid_sum(&tx, invoice_id)?;
+        validate_discount(
+            invoice.subtotal,
+            paid,
+            &DiscountInput {
+                amount: input.amount,
+                reason: reason.clone(),
+            },
+        )?;
+        let total = invoice.subtotal - input.amount;
+        billing_repo::set_discount(
+            &tx,
+            invoice_id,
+            input.amount,
+            &reason,
+            total,
+            &status_for(total, paid),
+        )?;
+        support::audit(
+            &tx,
+            actor,
+            "DISCOUNT_APPLIED",
+            "invoice",
+            &invoice.id.to_string(),
+            Some(format!(
+                "{} discount {} {}",
+                invoice.invoice_number,
+                input.amount,
+                reason.as_deref().unwrap_or("-")
+            )),
+        )?;
+        let detail = Self::detail_with(&tx, invoice_id)?;
+        tx.commit()?;
+        Ok(detail)
+    }
+
+    /// Bill this invoice to a company account (due date computed
+    /// from the account's terms on the invoice date) or back to the
+    /// patient (`None`, due date kept). Blocked on PAID invoices and
+    /// on invoices already settled from a company lump sum.
+    pub fn assign_invoice_account(
+        &self,
+        invoice_id: Uuid,
+        account_id: Option<Uuid>,
+        actor: &str,
+    ) -> Result<InvoiceDetail> {
+        let mut db = self.db.lock().expect("db lock poisoned");
+        let tx = db.transaction()?;
+        let invoice = billing_repo::require_invoice(&tx, invoice_id)?;
+        if invoice.status == INV_PAID {
+            return Err(AppError::validation("invoice is already paid"));
+        }
+        if billing_repo::has_account_linked_payment(&tx, invoice_id)? {
+            return Err(AppError::validation(
+                "invoice already has company-allocated payments and cannot move accounts",
+            ));
+        }
+        let (due_date, audit_detail) = match account_id {
+            Some(id) => {
+                let account = accounts_repo::require_account(&tx, id)?;
+                if !account.active {
+                    return Err(AppError::validation("billing account is inactive"));
+                }
+                let from = invoice
+                    .created_at
+                    .with_timezone(&chrono::Local)
+                    .date_naive();
+                let due = compute_due_date(&account.payment_terms, account.terms_days, from)?;
+                (
+                    Some(due),
+                    format!(
+                        "{} -> {} ({})",
+                        invoice.invoice_number, account.account_number, account.name
+                    ),
+                )
+            }
+            None => (
+                invoice.due_date.clone(),
+                format!("{} -> patient", invoice.invoice_number),
+            ),
+        };
+        billing_repo::set_billing_account(&tx, invoice_id, account_id, &due_date)?;
+        support::audit(
+            &tx,
+            actor,
+            "INVOICE_ACCOUNT_ASSIGNED",
+            "invoice",
+            &invoice.id.to_string(),
+            Some(audit_detail),
+        )?;
+        if let Some(id) = account_id {
+            super::accounts_service::apply_unallocated_credit(&tx, id, actor)?;
+        }
+        let detail = Self::detail_with(&tx, invoice_id)?;
+        tx.commit()?;
+        Ok(detail)
+    }
+
+    /// Set/clear the promised-payment date (installments). Human
+    /// date shapes are normalized; blocked on PAID invoices.
+    pub fn set_due_date(
+        &self,
+        invoice_id: Uuid,
+        due_date: Option<String>,
+        actor: &str,
+    ) -> Result<InvoiceDetail> {
+        let cleaned = match due_date.as_deref().map(str::trim) {
+            None | Some("") => None,
+            Some(text) => Some(crate::domain::dates::normalize_date(text)?),
+        };
+        let mut db = self.db.lock().expect("db lock poisoned");
+        let tx = db.transaction()?;
+        let invoice = billing_repo::require_invoice(&tx, invoice_id)?;
+        if invoice.status == INV_PAID {
+            return Err(AppError::validation("invoice is already paid"));
+        }
+        billing_repo::set_due_date(&tx, invoice_id, &cleaned)?;
+        support::audit(
+            &tx,
+            actor,
+            "DUE_DATE_SET",
+            "invoice",
+            &invoice.id.to_string(),
+            Some(format!(
+                "{} due {}",
+                invoice.invoice_number,
+                cleaned.as_deref().unwrap_or("-")
+            )),
+        )?;
+        let detail = Self::detail_with(&tx, invoice_id)?;
+        tx.commit()?;
+        Ok(detail)
     }
 }

@@ -1,3 +1,4 @@
+pub mod accounts_service;
 pub mod billing_service;
 pub mod clinical_service;
 pub mod dispensing;
@@ -11,6 +12,7 @@ use std::sync::{Arc, Mutex};
 /// All clinic services over the one host database lock.
 #[derive(Clone)]
 pub struct ClinicServices {
+    pub accounts: accounts_service::AccountsService,
     pub patients: patients_service::PatientsService,
     pub visits: visits_service::VisitsService,
     pub clinical: clinical_service::ClinicalService,
@@ -21,6 +23,7 @@ pub struct ClinicServices {
 impl ClinicServices {
     pub fn new(db: Arc<Mutex<Connection>>) -> Self {
         Self {
+            accounts: accounts_service::AccountsService::new(db.clone()),
             patients: patients_service::PatientsService::new(db.clone()),
             visits: visits_service::VisitsService::new(db.clone()),
             clinical: clinical_service::ClinicalService::new(db.clone()),

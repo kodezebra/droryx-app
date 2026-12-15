@@ -1,6 +1,8 @@
 use crate::app::NotesApp;
 use crate::components::date_picker::date_field;
-use crate::components::{chip_toggle, combo_field, field, form_column, form_grid_2, section_card};
+use crate::components::{
+    account_field, chip_toggle, combo_field, field, form_column, form_grid_2, section_card,
+};
 use crate::screens::clinical_catalog::{has_csv_term, toggle_csv_term, ALLERGY_CHIPS};
 use app_core::domain::patients::{PatientInput, BLOOD_GROUPS};
 use uuid::Uuid;
@@ -57,6 +59,18 @@ impl NotesApp {
                 ui.add_space(8.0);
                 field(ui, "Chronic conditions", &mut self.clinic.p_chronic, "Optional", false);
                 ui.add_space(8.0);
+                account_field(
+                    ui,
+                    "Company account (optional)",
+                    &mut self.clinic.p_billing_account,
+                    &self.clinic.accounts,
+                    "patient_account",
+                );
+                shared_ui::components::caption(
+                    ui,
+                    "If set, this patient's visits are billed to the company by default.",
+                );
+                ui.add_space(8.0);
                 form_grid_2(ui, |cols| {
                     field(&mut cols[0], "Address", &mut self.clinic.p_address, "Optional", false);
                     field(&mut cols[1], "Next of kin", &mut self.clinic.p_next_kin, "Name (optional)", false);
@@ -90,6 +104,7 @@ impl NotesApp {
             allergies: opt(&c.p_allergies),
             blood_group: opt(&c.p_blood),
             chronic_conditions: opt(&c.p_chronic),
+            billing_account_id: c.p_billing_account,
         };
         let key = Uuid::new_v4().to_string();
         match adapter.create_patient(&self.rt, input, Some(&key)) {
@@ -110,6 +125,7 @@ impl NotesApp {
                 self.clinic.p_allergies.clear();
                 self.clinic.p_blood.clear();
                 self.clinic.p_chronic.clear();
+                self.clinic.p_billing_account = None;
                 self.select_patient(patient);
                 self.needs_refresh = true;
             }

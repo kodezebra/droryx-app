@@ -3,8 +3,10 @@ pub mod status;
 pub mod table;
 pub mod time_picker;
 
+use app_core::domain::accounts::{AccountSummary, BillingAccount};
 use shared_ui::components as ui;
 use shared_ui::tokens::SPACING;
+use uuid::Uuid;
 
 /// Minimum available width for side-by-side table + detail panes.
 /// Keeps the left worklist table wide enough that fixed + flex
@@ -153,6 +155,54 @@ pub fn combo_field(
                 for option in options {
                     if ui.selectable_label(value == *option, *option).clicked() {
                         *value = (*option).to_string();
+                    }
+                }
+            });
+    });
+}
+
+pub fn billing_account_label(account: &BillingAccount) -> String {
+    if account.active {
+        format!("{} · {}", account.account_number, account.name)
+    } else {
+        format!("{} · {} (inactive)", account.account_number, account.name)
+    }
+}
+
+/// Company-account dropdown over a dynamic account list. Selection
+/// is stored as the account id (`None` = bill the patient directly).
+pub fn account_field(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut Option<Uuid>,
+    accounts: &[AccountSummary],
+    id_salt: &str,
+) {
+    let selected_text = match value {
+        Some(id) => accounts
+            .iter()
+            .find(|a| a.account.id == *id)
+            .map(|a| billing_account_label(&a.account))
+            .unwrap_or_else(|| "Choose…".to_string()),
+        None => "No company".to_string(),
+    };
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = SPACING.xs;
+        ui::field_label(ui, label);
+        egui::ComboBox::from_id_salt(id_salt)
+            .selected_text(selected_text)
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(value.is_none(), "No company").clicked() {
+                    *value = None;
+                }
+                for summary in accounts {
+                    let account_label = billing_account_label(&summary.account);
+                    if ui
+                        .selectable_label(*value == Some(summary.account.id), account_label)
+                        .clicked()
+                    {
+                        *value = Some(summary.account.id);
                     }
                 }
             });

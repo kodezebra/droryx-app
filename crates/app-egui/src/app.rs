@@ -31,6 +31,7 @@ pub enum Screen {
     Consultation,
     Pharmacy,
     Billing,
+    Accounts,
     Network,
     Settings,
 }
@@ -270,6 +271,12 @@ impl NotesApp {
         }
         match adapter.list_invoices(&self.rt) {
             Ok(invoices) => self.clinic.invoices = invoices,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_accounts(&self.rt) {
+            Ok(accounts) => self.clinic.accounts = accounts,
             Err(message) => {
                 error.get_or_insert(message);
             }

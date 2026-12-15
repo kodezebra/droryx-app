@@ -1,9 +1,27 @@
 use crate::app::NotesApp;
 use crate::components::status::status_badge;
-use crate::components::{field, form_grid_2};
+use crate::components::{chip_toggle, field, form_grid_2};
+use crate::screens::clinical_catalog::{
+    has_csv_term, search_icd10, toggle_csv_term, ASSESSMENT_CHIPS, EXAM_CHIPS, ONSET_CHIPS,
+    PLAN_CHIPS, SYMPTOMS,
+};
+use crate::screens::vitals_screen::compute_bmi;
 use app_core::domain::clinical::{ClinicalNoteInput, DiagnosisInput};
 use shared_ui::tokens::SPACING;
 use uuid::Uuid;
+
+fn append_line(target: &mut String, text: &str) {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if target.trim().is_empty() {
+        *target = trimmed.to_string();
+    } else if !target.contains(trimmed) {
+        target.push('\n');
+        target.push_str(trimmed);
+    }
+}
 
 fn soap_field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
     ui.vertical(|ui| {
@@ -66,6 +84,25 @@ impl NotesApp {
             }
             if !closed {
                 ui.add_space(10.0);
+                shared_ui::components::field_label(ui, "Quick symptoms");
+                ui.horizontal_wrapped(|ui| {
+                    for symptom in SYMPTOMS {
+                        let active = has_csv_term(&self.clinic.n_subjective, symptom);
+                        if chip_toggle(ui, symptom, active) {
+                            toggle_csv_term(&mut self.clinic.n_subjective, symptom);
+                        }
+                    }
+                });
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    for onset in ONSET_CHIPS {
+                        let active = has_csv_term(&self.clinic.n_subjective, onset);
+                        if chip_toggle(ui, onset, active) {
+                            toggle_csv_term(&mut self.clinic.n_subjective, onset);
+                        }
+                    }
+                });
+                ui.add_space(6.0);
                 soap_field(
                     ui,
                     "Subjective",
@@ -73,6 +110,46 @@ impl NotesApp {
                     "Presenting complaint, history…",
                 );
                 ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    shared_ui::components::field_label(ui, "Quick exam findings");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(v) = detail.vitals.last() {
+                            if shared_ui::components::quiet_compact(ui, "Pull vitals").clicked() {
+                                let mut parts = Vec::new();
+                                if let Some(t) = v.temperature {
+                                    parts.push(format!("T {t}°C"));
+                                }
+                                if let (Some(s), Some(d)) =
+                                    (v.blood_pressure_systolic, v.blood_pressure_diastolic)
+                                {
+                                    parts.push(format!("BP {s}/{d}"));
+                                }
+                                if let Some(p) = v.pulse {
+                                    parts.push(format!("HR {p}"));
+                                }
+                                if let Some(r) = v.respiratory_rate {
+                                    parts.push(format!("RR {r}"));
+                                }
+                                if let Some(s) = v.spo2 {
+                                    parts.push(format!("SpO2 {s}%"));
+                                }
+                                if let Some(bmi) = compute_bmi(v.weight, v.height) {
+                                    parts.push(format!("BMI {bmi:.1}"));
+                                }
+                                append_line(&mut self.clinic.n_objective, &parts.join(", "));
+                            }
+                        }
+                    });
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for phrase in EXAM_CHIPS {
+                        let active = has_csv_term(&self.clinic.n_objective, phrase);
+                        if chip_toggle(ui, phrase, active) {
+                            toggle_csv_term(&mut self.clinic.n_objective, phrase);
+                        }
+                    }
+                });
+                ui.add_space(6.0);
                 soap_field(
                     ui,
                     "Objective",
@@ -80,6 +157,32 @@ impl NotesApp {
                     "Examination findings, vitals review…",
                 );
                 ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    shared_ui::components::field_label(ui, "Quick assessment framing");
+                    if !detail.diagnoses.is_empty() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if shared_ui::components::quiet_compact(ui, "Pull diagnoses").clicked()
+                            {
+                                let summary = detail
+                                    .diagnoses
+                                    .iter()
+                                    .map(|d| format!("{} — {}", d.icd10_code, d.description))
+                                    .collect::<Vec<_>>()
+                                    .join("; ");
+                                append_line(&mut self.clinic.n_assessment, &summary);
+                            }
+                        });
+                    }
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for phrase in ASSESSMENT_CHIPS {
+                        let active = self.clinic.n_assessment.contains(phrase);
+                        if chip_toggle(ui, phrase, active) {
+                            append_line(&mut self.clinic.n_assessment, phrase);
+                        }
+                    }
+                });
+                ui.add_space(6.0);
                 soap_field(
                     ui,
                     "Assessment",
@@ -87,6 +190,44 @@ impl NotesApp {
                     "Impression…",
                 );
                 ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    shared_ui::components::field_label(ui, "Quick plan phrases");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if (!self.clinic.rx_items.is_empty() || !detail.prescriptions.is_empty())
+                            && shared_ui::components::quiet_compact(ui, "Pull Rx").clicked()
+                        {
+                            let mut lines = Vec::new();
+                            for item in &self.clinic.rx_items {
+                                let name = self
+                                    .clinic
+                                    .medicines
+                                    .iter()
+                                    .find(|m| m.medicine.id == item.medicine_id)
+                                    .map(|m| m.medicine.name.as_str())
+                                    .unwrap_or("Medicine");
+                                lines.push(format!(
+                                    "{name} {} {} {} {}",
+                                    item.dose, item.route, item.frequency, item.duration
+                                ));
+                            }
+                            if lines.is_empty() {
+                                for rx in &detail.prescriptions {
+                                    lines.push(format!("Rx {}", rx.prescription_number));
+                                }
+                            }
+                            append_line(&mut self.clinic.n_plan, &lines.join("; "));
+                        }
+                    });
+                });
+                ui.horizontal_wrapped(|ui| {
+                    for phrase in PLAN_CHIPS {
+                        let active = has_csv_term(&self.clinic.n_plan, phrase);
+                        if chip_toggle(ui, phrase, active) {
+                            toggle_csv_term(&mut self.clinic.n_plan, phrase);
+                        }
+                    }
+                });
+                ui.add_space(6.0);
                 soap_field(
                     ui,
                     "Plan",
@@ -146,6 +287,33 @@ impl NotesApp {
             }
             if !closed {
                 ui.add_space(10.0);
+                field(
+                    ui,
+                    "Search diagnosis (type everyday term or code)",
+                    &mut self.clinic.d_query,
+                    "e.g. malaria, high bp, sore throat, uti…",
+                    false,
+                );
+                let hits = search_icd10(&self.clinic.d_query);
+                if !hits.is_empty() {
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        for (code, title) in hits {
+                            let active = self.clinic.d_code.eq_ignore_ascii_case(code);
+                            let label = format!("{code} · {title}");
+                            if chip_toggle(ui, &label, active) {
+                                self.clinic.d_code = code.to_string();
+                                self.clinic.d_description = title.to_string();
+                            }
+                        }
+                    });
+                }
+                ui.add_space(4.0);
+                shared_ui::components::caption(
+                    ui,
+                    "Pick a match above to fill the code automatically, or type a custom ICD-10 code below.",
+                );
+                ui.add_space(6.0);
                 form_grid_2(ui, |cols| {
                     field(
                         &mut cols[0],

@@ -75,11 +75,13 @@ pub struct ClinicUi {
     pub n_plan: String,
 
     // Diagnosis form.
+    pub d_query: String,
     pub d_code: String,
     pub d_description: String,
     pub d_primary: bool,
 
     // Prescription form.
+    pub rx_search: String,
     pub rx_medicine_id: Option<Uuid>,
     pub rx_dose: String,
     pub rx_route: String,

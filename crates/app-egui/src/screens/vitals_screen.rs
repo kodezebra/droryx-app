@@ -1,7 +1,69 @@
 use crate::app::NotesApp;
+use crate::components::anomaly_pill;
 use crate::screens::clinic_state::{parse_opt_f64, parse_opt_i64};
-use app_core::domain::clinical::{EncounterDetail, VitalsInput};
+use app_core::domain::clinical::{EncounterDetail, Vitals, VitalsInput};
 use shared_ui::components as ui;
+
+/// Informational adult vital-sign anomaly flags (`(label, severe)`).
+/// Never blocks workflow — calm visual nudges only.
+pub fn vital_flags(v: &Vitals) -> Vec<(&'static str, bool)> {
+    let mut flags = Vec::new();
+    if let Some(t) = v.temperature {
+        if t >= 39.5 {
+            flags.push(("High fever", true));
+        } else if t >= 38.0 {
+            flags.push(("Fever", false));
+        } else if t < 35.5 {
+            flags.push(("Low temp", false));
+        }
+    }
+    if let (Some(s), Some(d)) = (v.blood_pressure_systolic, v.blood_pressure_diastolic) {
+        if s >= 180 || d >= 120 {
+            flags.push(("Severe high BP", true));
+        } else if s >= 140 || d >= 90 {
+            flags.push(("Elevated BP", false));
+        } else if s < 90 {
+            flags.push(("Low BP", true));
+        }
+    }
+    if let Some(p) = v.pulse {
+        if !(45..=130).contains(&p) {
+            flags.push(("Critical pulse", true));
+        } else if !(60..=100).contains(&p) {
+            flags.push(("Abnormal pulse", false));
+        }
+    }
+    if let Some(s) = v.spo2 {
+        if s < 90 {
+            flags.push(("Critical SpO2", true));
+        } else if s < 94 {
+            flags.push(("Low SpO2", false));
+        }
+    }
+    if let Some(r) = v.respiratory_rate {
+        if !(12..=22).contains(&r) {
+            flags.push(("Abnormal RR", false));
+        }
+    }
+    if let Some(g) = v.blood_glucose {
+        if g < 3.9 {
+            flags.push(("Low glucose", true));
+        } else if g > 11.1 {
+            flags.push(("High glucose", false));
+        }
+    }
+    flags
+}
+
+/// Auto-calculated BMI (`kg / m^2`) when both weight (kg) and height (cm) exist.
+pub fn compute_bmi(weight_kg: Option<f64>, height_cm: Option<f64>) -> Option<f64> {
+    let (w, h) = (weight_kg?, height_cm?);
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let m = h / 100.0;
+    Some(w / (m * m))
+}
 
 impl NotesApp {
     pub(crate) fn vitals_section(
@@ -45,7 +107,19 @@ impl NotesApp {
                 if let Some(p) = latest.pain_score {
                     parts.push(format!("Pain {p}/10"));
                 }
+                if let Some(bmi) = compute_bmi(latest.weight, latest.height) {
+                    parts.push(format!("BMI {bmi:.1}"));
+                }
                 ui.label(parts.join(" · "));
+                let flags = vital_flags(latest);
+                if !flags.is_empty() {
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        for (label, severe) in flags {
+                            anomaly_pill(ui, label, severe);
+                        }
+                    });
+                }
                 ui.label(
                     egui::RichText::new(latest.recorded_at.format("%Y-%m-%d %H:%M").to_string())
                         .small()

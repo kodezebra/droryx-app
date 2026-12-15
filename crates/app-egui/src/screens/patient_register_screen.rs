@@ -1,6 +1,7 @@
 use crate::app::NotesApp;
 use crate::components::date_picker::date_field;
-use crate::components::{combo_field, field, form_column, form_grid_2, section_card};
+use crate::components::{chip_toggle, combo_field, field, form_column, form_grid_2, section_card};
+use crate::screens::clinical_catalog::{has_csv_term, toggle_csv_term, ALLERGY_CHIPS};
 use app_core::domain::patients::{PatientInput, BLOOD_GROUPS};
 use uuid::Uuid;
 
@@ -44,6 +45,15 @@ impl NotesApp {
                     shared_ui::components::inline_error(ui, Some("Blood group must be one of A+, A-, B+, B-, AB+, AB-, O+, O-"));
                 }
                 field(ui, "Allergies", &mut self.clinic.p_allergies, "e.g. Penicillin — rash (optional)", false);
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    for chip in ALLERGY_CHIPS {
+                        let active = has_csv_term(&self.clinic.p_allergies, chip);
+                        if chip_toggle(ui, chip, active) {
+                            toggle_csv_term(&mut self.clinic.p_allergies, chip);
+                        }
+                    }
+                });
                 ui.add_space(8.0);
                 field(ui, "Chronic conditions", &mut self.clinic.p_chronic, "Optional", false);
                 ui.add_space(8.0);

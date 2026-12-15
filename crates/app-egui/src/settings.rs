@@ -96,13 +96,13 @@ mod tests {
         let mut settings = Settings::default();
         assert_eq!(settings.role, None);
         settings.role = Some(Role::Client);
-        settings.last_base_url = Some("http://192.168.1.10:8787".into());
+        settings.last_base_url = Some("http://192.168.1.10:8899".into());
         settings.save(&dir).unwrap();
         let loaded = Settings::load(&dir);
         assert_eq!(loaded.role, Some(Role::Client));
         assert_eq!(
             loaded.last_base_url.as_deref(),
-            Some("http://192.168.1.10:8787")
+            Some("http://192.168.1.10:8899")
         );
         std::fs::write(Settings::path(&dir), "not json").unwrap();
         assert_eq!(Settings::load(&dir).role, None);

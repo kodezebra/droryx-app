@@ -36,8 +36,8 @@ pub enum ProbeOutcome {
     Fixed(Result<(), String>),
 }
 
-const RULE_NAME: &str = "Notes Starter";
-const DISCOVERY_RULE_NAME: &str = "Notes Starter Discovery";
+const RULE_NAME: &str = "DrOryx";
+const DISCOVERY_RULE_NAME: &str = "DrOryx Discovery";
 
 impl NotesApp {
     pub(crate) fn ensure_firewall_probe(&mut self) {
@@ -170,7 +170,7 @@ pub fn port_listed(list_output: &str, wanted: &str) -> bool {
 }
 
 /// True when `ufw status` output has an ALLOW line for `wanted`
-/// (e.g. `8787/tcp`).
+/// (e.g. `8899/tcp`).
 pub fn ufw_allows(status_output: &str, wanted: &str) -> bool {
     status_output
         .lines()
@@ -196,18 +196,18 @@ mod tests {
 
     #[test]
     fn script_includes_profile_and_both_rules() {
-        let script = build_elevated_script(Some("Wi-Fi"), r"C:\Apps\notes-starter.exe", 8787);
+        let script = build_elevated_script(Some("Wi-Fi"), r"C:\Apps\droryx.exe", 8899);
         assert!(script.contains("Set-NetConnectionProfile"));
         assert!(script.contains("-NetworkCategory Private"));
         assert!(script.contains("profile=private"));
-        assert!(script.contains("localport=8787"));
+        assert!(script.contains("localport=8899"));
         assert!(script.contains("localport=5353"));
         assert!(script.contains("RunAs"));
     }
 
     #[test]
     fn script_without_profile_change_skips_set_profile() {
-        let script = build_elevated_script(None, r"C:\Apps\notes.exe", 8787);
+        let script = build_elevated_script(None, r"C:\Apps\notes.exe", 8899);
         assert!(!script.contains("Set-NetConnectionProfile"));
     }
 
@@ -216,7 +216,7 @@ mod tests {
         // Doubled for the inner script's single-quoted alias, then
         // again because the whole inner script is itself a
         // single-quoted literal in the outer elevation command.
-        let script = build_elevated_script(Some("Bob's Wi-Fi"), "x.exe", 8787);
+        let script = build_elevated_script(Some("Bob's Wi-Fi"), "x.exe", 8899);
         assert!(script.contains("Bob''''s Wi-Fi"), "{script}");
     }
 
@@ -230,23 +230,23 @@ mod tests {
 
     #[test]
     fn port_and_ufw_matchers() {
-        let ports = "53/tcp 5353/udp 8787/tcp";
-        assert!(port_listed(ports, "8787/tcp"));
+        let ports = "53/tcp 5353/udp 8899/tcp";
+        assert!(port_listed(ports, "8899/tcp"));
         assert!(port_listed(ports, "5353/udp"));
         assert!(!port_listed(ports, "9999/tcp"));
-        let ufw = "8787/tcp                   ALLOW       Anywhere\n5353/udp                   ALLOW       Anywhere";
-        assert!(ufw_allows(ufw, "8787/tcp"));
+        let ufw = "8899/tcp                   ALLOW       Anywhere\n5353/udp                   ALLOW       Anywhere";
+        assert!(ufw_allows(ufw, "8899/tcp"));
         assert!(ufw_allows(ufw, "5353/udp"));
         assert!(!ufw_allows(ufw, "9999/tcp"));
     }
 
     #[test]
     fn linux_fallback_commands_by_backend() {
-        let fw = linux_fallback_command(Some("firewalld"), 8787);
-        assert!(fw.contains("--add-port=8787/tcp"), "{fw}");
+        let fw = linux_fallback_command(Some("firewalld"), 8899);
+        assert!(fw.contains("--add-port=8899/tcp"), "{fw}");
         assert!(fw.contains("--add-port=5353/udp"), "{fw}");
-        let uf = linux_fallback_command(Some("ufw"), 8787);
-        assert!(uf.contains("ufw allow 8787/tcp"), "{uf}");
+        let uf = linux_fallback_command(Some("ufw"), 8899);
+        assert!(uf.contains("ufw allow 8899/tcp"), "{uf}");
         assert!(uf.contains("ufw allow 5353/udp"), "{uf}");
     }
 }

@@ -1,8 +1,8 @@
-# Rust Desktop Starter
+# DrOryx
 
-A small launcher for LAN desktop products: one host PC owns the database,
-other PCs are thin clients over HTTP. Networking is solved once in a shared
-crate; each product is mostly business logic, database, and screens.
+DrOryx is built on the Rust Desktop Starter platform: one host PC owns the
+database, other PCs are thin clients over HTTP. Networking is solved once in
+a shared crate; the product is mostly business logic, database, and screens.
 
 Version `0.0.0` ships a **notes** example end-to-end (create, search, edit,
 delete) so every shared pattern is exercised. Clone this repo, strip the
@@ -39,7 +39,7 @@ Token storage: OS keyring when available, restricted file fallback otherwise.
   requests; if the host is unreachable the app shows *Disconnected*
   instead of queueing writes. Never open the host DB over a file share.
   The host window warns before closing or leaving Host role while
-  sharing, and shows a persistent “Sharing at \<LAN-IP\>:8787” banner.
+  sharing, and shows a persistent “Sharing at \<LAN-IP\>:8899” banner.
   Discovery is continuous (hosts appear/leave live, keyed by host
   identity — a changed IP is picked up automatically), notes refresh
   in the background with backoff, and a saved client reconnects by
@@ -72,9 +72,9 @@ Standalone role: app-egui + app-core only, no server at all.
   re-attaches to that console so diagnostics still print.
 - **Windows builds statically link the MSVC CRT** (`.cargo/config.toml`), so
   the exe needs no Visual C++ Redistributable — CI audits this with `dumpbin`.
-- **Windows startup failures** go to `%LOCALAPPDATA%\notes-starter\app.log`
+- **Windows startup failures** go to `%LOCALAPPDATA%\droryx\app.log`
   (plus `panic.log`) and a native error dialog — never a silent
-  flash-and-close. `notes-starter --check` runs support diagnostics
+  flash-and-close. `droryx --check` runs support diagnostics
   (data-dir writable, host port bind, saved-host reachability).
 - **Firewall:** if Windows asks to allow the app, choose **Private**
   networks only. On Windows, the picker and Network screens include a
@@ -86,7 +86,7 @@ Standalone role: app-egui + app-core only, no server at all.
   password prompt (`pkexec` + `firewall-cmd`/`ufw`, scoped to this
   app's ports only) and copyable commands if the prompt is declined.
   Apart from that, check both PCs are on the same LAN; the host's
-  Network screen shows this computer's `IP:8787` address for manual
+  Network screen shows this computer's `IP:8899` address for manual
   pairing.
 
 ## Crates
@@ -95,7 +95,7 @@ Standalone role: app-egui + app-core only, no server at all.
 |---|---|
 | `crates/lan-net` | Shared and reusable: discovery, server/client bootstrap, pairing, device tokens, connection state. No product code. Optional egui widgets behind the `egui-ui` feature. |
 | `crates/app-core` | This product: `domain/`, `db/` (schema + repositories), `services/`, `api/`. Replace the `notes` modules for a real product. |
-| `crates/app-egui` | Desktop binary `notes-starter`: picker, host/client/standalone in one executable. Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
+| `crates/app-egui` | Desktop binary `droryx`: picker, host/client/standalone in one executable. Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
 | `crates/shared-ui` | Shared visual system, presentation only: design tokens (`Rgb`/`Palette`, WCAG-derived accent ink), theme + Inter/JetBrains fonts, widget primitives, Lucide icon vocabulary, and shell regions (rail/sidebar/status/workspace), behind the `widgets`/`icons`/`shell` cargo features. No entry-point ownership — the app keeps window/renderer/startup. Product palette values live in `app-egui/src/theme.rs`. Run the showcase with `cargo run -- --showcase`. |
 
 Product identity (app id, mDNS service name, port, db filename) lives in one
@@ -122,7 +122,7 @@ cargo run -- --mode client --data-dir ./client-data   # terminal 2: pair with th
 ```
 
 Data (database, settings, tokens, logs) lives in the platform data dir
-(`notes-starter`) unless `--data-dir` is given. Windows packaging note:
+(`droryx`) unless `--data-dir` is given. Windows packaging note:
 the app must be allowed through Windows Firewall on a *Private* network;
 a proper installer that adds the rule is planned after the portable
 release (below). Unsigned builds may trigger SmartScreen
@@ -136,7 +136,7 @@ Windows (MSVC) release binaries, audits Windows DLL dependencies, and
 attaches archives **and a Windows installer** (plus `SHA256SUMS.txt`) to
 a GitHub Release.
 
-- **Windows (recommended):** `notes-starter-<version>-windows-setup.exe`
+- **Windows (recommended):** `droryx-<version>-windows-setup.exe`
   (Inno Setup 6). Per-user install — no admin rights — with Start menu
   shortcuts, an optional desktop shortcut (checked by default), a branded
   uninstaller, and a branded EXE/shortcut icon. Build it locally with
@@ -144,7 +144,7 @@ a GitHub Release.
   `choco install innosetup -y`). The plain `.zip` remains as a portable
   fallback. Unsigned builds still show SmartScreen on first run.
 - **Linux:** `.tar.gz` with the binary, a `.desktop` file that uses the
-  bundled `notes-starter` icon, and hicolor PNGs for 48px/256px.
+  bundled `droryx` icon, and hicolor PNGs for 48px/256px.
 
 CI (`ci.yml`) runs fmt/clippy/tests on Linux + Windows for every push/PR,
 including a Windows launch-and-health smoke test.

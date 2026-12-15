@@ -1,17 +1,17 @@
 <#
 .SYNOPSIS
-Build the Windows Inno Setup installer for Notes Starter.
+Build the Windows Inno Setup installer for DrOryx.
 
 .DESCRIPTION
 Run from any directory. Builds the release EXE unless -SkipBuild is given,
-stages it in dist\windows, and compiles packaging\windows\notes-starter.iss
-into dist\notes-starter-<version>-windows-setup.exe.
+stages it in dist\windows, and compiles packaging\windows\droryx.iss
+into dist\droryx-<version>-windows-setup.exe.
 
 .PARAMETER Version
 Version string shown in Setup and in the output filename.
 
 .PARAMETER SkipBuild
-Use the existing target\release\notes-starter.exe (CI already built it).
+Use the existing target\release\droryx.exe (CI already built it).
 #>
 param(
     [string]$Version = "0.0.0",
@@ -28,7 +28,7 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 
-$exe = Join-Path $root "target\release\notes-starter.exe"
+$exe = Join-Path $root "target\release\droryx.exe"
 if (-not (Test-Path $exe)) { throw "missing $exe (build first or drop -SkipBuild)" }
 
 $stage = Join-Path $root "dist\windows"
@@ -47,7 +47,7 @@ foreach ($candidate in @(
 }
 if (-not $iscc) { throw "Inno Setup compiler not found; install with: choco install innosetup -y" }
 
-$iss = Join-Path $root "packaging\windows\notes-starter.iss"
+$iss = Join-Path $root "packaging\windows\droryx.iss"
 Write-Host "Compiling installer with $iscc (version $Version)..."
 & $iscc "/DMyAppVersion=$Version" $iss
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }

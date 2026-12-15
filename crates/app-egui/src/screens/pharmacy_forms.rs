@@ -126,6 +126,13 @@ impl NotesApp {
                         true,
                         "expiry_picker",
                     );
+                    field(
+                        &mut cols[1],
+                        "Selling price (UGX)",
+                        &mut self.clinic.s_selling,
+                        "0",
+                        false,
+                    );
                 });
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

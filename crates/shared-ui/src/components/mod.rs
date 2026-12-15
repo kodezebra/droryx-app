@@ -134,7 +134,7 @@ pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str) -> egui::Respons
         ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0, palette.border_strong);
         focus_ring(ui);
         ui.add_sized(
-            [width, 40.0],
+            [width, 44.0],
             egui::TextEdit::singleline(text)
                 .hint_text(hint)
                 .margin(egui::Margin::symmetric(12, 12)),

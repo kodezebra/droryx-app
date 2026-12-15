@@ -44,10 +44,14 @@ pub fn status_badge(ui: &mut egui::Ui, status: &str) {
 /// Badge for a queue priority string.
 pub fn priority_badge(ui: &mut egui::Ui, priority: &str) {
     let p = colors(ui);
-    let color = match priority {
-        "EMERGENCY" | "URGENT" => p.danger,
-        "HIGH" => p.warning,
-        _ => p.text_muted,
+    // Short labels: badges must fit their exact table columns.
+    let (label, color) = match priority {
+        "EMERGENCY" => ("Emerg.", p.danger),
+        "URGENT" => ("Urgent", p.danger),
+        "HIGH" => ("High", p.warning),
+        "NORMAL" => ("Normal", p.text_muted),
+        "LOW" => ("Low", p.text_muted),
+        other => (other, p.text_muted),
     };
-    shared_ui::components::badge(ui, priority, color);
+    shared_ui::components::badge(ui, label, color);
 }

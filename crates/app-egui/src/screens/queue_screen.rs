@@ -102,16 +102,16 @@ impl NotesApp {
             })
             .cloned()
             .collect();
+        let selected_id = self.clinic.selected_queue_id;
         let mut select: Option<Uuid> = None;
         let mut start_id: Option<Uuid> = None;
-        let mut call_id: Option<Uuid> = None;
         let mut open_encounter: Option<Uuid> = None;
         data_table(ui)
-            .column(flex())
-            .column(fixed(108.0))
-            .column(fixed(132.0))
+            .column(flex().at_least(150.0))
+            .column(fixed(104.0))
+            .column(fixed(124.0))
             .column(fixed(64.0))
-            .column(fixed(168.0))
+            .column(fixed(96.0))
             .max_scroll_height(max_height)
             .header(HEADER_HEIGHT, |mut header| {
                 header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
@@ -127,7 +127,19 @@ impl NotesApp {
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
                                 ui.vertical(|ui| {
-                                    ui.label(egui::RichText::new(&view.patient_name).strong());
+                                    let is_selected = selected_id == Some(entry.id);
+                                    let name_resp = ui
+                                        .selectable_label(
+                                            is_selected,
+                                            egui::RichText::new(&view.patient_name).strong(),
+                                        )
+                                        .on_hover_text(format!(
+                                            "{} · {} · {}",
+                                            view.patient_name, view.patient_number, entry.status
+                                        ));
+                                    if name_resp.clicked() {
+                                        select = Some(entry.id);
+                                    }
                                     ui.label(
                                         egui::RichText::new(&view.patient_number)
                                             .small()
@@ -153,43 +165,24 @@ impl NotesApp {
                         });
                         row.col(|ui| {
                             cell_pad(ui, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 6.0;
-                                    match entry.status.as_str() {
-                                        QUEUE_WAITING => {
-                                            if shared_ui::components::quiet_compact(ui, "Call")
-                                                .clicked()
-                                            {
-                                                call_id = Some(entry.id);
-                                            }
-                                            if shared_ui::components::primary_compact(ui, "Start")
-                                                .clicked()
-                                            {
-                                                start_id = Some(entry.id);
-                                            }
-                                        }
-                                        QUEUE_CALLED => {
-                                            if shared_ui::components::primary_compact(ui, "Start")
-                                                .clicked()
-                                            {
-                                                start_id = Some(entry.id);
-                                            }
-                                        }
-                                        QUEUE_IN_PROGRESS
-                                            if shared_ui::components::primary_compact(
-                                                ui, "Open",
-                                            )
-                                            .clicked() =>
+                                // One primary action per row; Call/Cancel
+                                // live in the side-pane details card.
+                                match entry.status.as_str() {
+                                    QUEUE_WAITING | QUEUE_CALLED => {
+                                        if shared_ui::components::primary_compact(ui, "Start")
+                                            .clicked()
                                         {
-                                            open_encounter = entry.encounter_id;
+                                            start_id = Some(entry.id);
                                         }
-                                        _ => {}
                                     }
-                                    if shared_ui::components::quiet_compact(ui, "Details").clicked()
+                                    QUEUE_IN_PROGRESS
+                                        if shared_ui::components::primary_compact(ui, "Open")
+                                            .clicked() =>
                                     {
-                                        select = Some(entry.id);
+                                        open_encounter = entry.encounter_id;
                                     }
-                                });
+                                    _ => {}
+                                }
                             });
                         });
                     });
@@ -197,9 +190,6 @@ impl NotesApp {
             });
         if let Some(id) = select {
             self.clinic.selected_queue_id = Some(id);
-        }
-        if let Some(id) = call_id {
-            self.queue_call(id);
         }
         if let Some(id) = start_id {
             // Handled by caller through selected entry start below:

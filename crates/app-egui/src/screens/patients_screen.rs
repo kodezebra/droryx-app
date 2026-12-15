@@ -4,6 +4,7 @@ use crate::components::status::status_badge;
 use crate::components::table::{
     cell_pad, data_table, fixed, flex, header_label, HEADER_HEIGHT, ROW_HEIGHT,
 };
+use crate::components::time_picker::time_field;
 use crate::components::{
     empty_hint, field, form_column, form_grid_2, pane_left_width, section_card, wide_enough,
 };
@@ -248,6 +249,14 @@ impl NotesApp {
                             &mut self.clinic.appt_picker,
                             true,
                             "appt_picker",
+                        );
+                        time_field(
+                            &mut cols[0],
+                            "Time",
+                            &mut self.clinic.appt_time,
+                            &mut self.clinic.appt_time_picker,
+                            false,
+                            "appt_time_picker",
                         );
                         field(
                             &mut cols[1],

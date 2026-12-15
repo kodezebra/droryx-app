@@ -15,7 +15,7 @@
 //! - [`destructive_button`] is hard-to-undo work only: solid danger fill,
 //!   in a confirmation, never the primary.
 //!
-//! Heights are desktop (mouse-first), not POS-touch: [`MAIN`] 40 for screen
+//! Heights are desktop (mouse-first), not POS-touch: [`MAIN`] 44 for screen
 //! actions, [`COMPACT`] 36 inside rows/toolbars/cards. Every button carries
 //! a measured minimum width so a wrapped row moves the whole button to the
 //! next line instead of squeezing its label, plus a scoped focus ring.
@@ -26,7 +26,7 @@ use crate::tokens::{RADII, SPACING, TYPE};
 use egui::{Color32, CornerRadius, RichText, Stroke, Ui};
 
 /// Height of an action that carries a screen/dialog footer (desktop).
-pub const MAIN: f32 = 40.0;
+pub const MAIN: f32 = 44.0;
 /// Height of an action inside a row, field row, or card.
 pub const COMPACT: f32 = 36.0;
 

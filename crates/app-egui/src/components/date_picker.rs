@@ -68,10 +68,16 @@ pub fn date_field(
             }
         });
         ui.horizontal(|ui| {
-            let field_width = (ui.available_width() - 96.0).max(140.0);
+            let field_width = (ui.available_width() - 52.0).max(120.0);
             let resp = ui::text_field(ui, value, "YYYY-MM-DD or 15/12/2026", field_width);
             captured = Some(resp);
-            let btn = ui::secondary_button(ui, if state.open { "Close" } else { "Pick date" });
+            let btn = ui::icon_button(ui, shared_ui::icons::Icon::CALENDAR, 44.0).on_hover_text(
+                if state.open {
+                    "Close calendar"
+                } else {
+                    "Pick date"
+                },
+            );
             anchor = Some(btn.rect);
             if btn.clicked() {
                 if !state.open {

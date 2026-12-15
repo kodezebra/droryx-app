@@ -114,6 +114,7 @@ pub struct ClinicUi {
     pub dob_picker: crate::components::date_picker::DateFieldState,
     pub appt_picker: crate::components::date_picker::DateFieldState,
     pub expiry_picker: crate::components::date_picker::DateFieldState,
+    pub appt_time_picker: crate::components::time_picker::TimeFieldState,
 }
 
 impl ClinicUi {

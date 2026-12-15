@@ -1,6 +1,6 @@
 //! Text inputs (clinic `text_field`/`unit_input`, POS `field`/`prefixed_field`).
 //!
-//! Every field shares one contract: [`MAIN`] desktop height (40), a strong
+//! Every field shares one contract: [`MAIN`] desktop height (44), a strong
 //! border (≥3:1 — a hairline disappears on a card), and a scoped 2px focus
 //! ring. Validation is inline, never a popup: [`inline_error`] under the
 //! control, and the border itself takes the warning/focus ink in
@@ -36,7 +36,7 @@ fn field(ui: &mut Ui, text: &mut String, hint: &str, width: f32, secret: bool) -
     scope_field(ui, |ui| {
         let edit = egui::TextEdit::singleline(text)
             .hint_text(hint)
-            .margin(Margin::symmetric(SPACING.md as i8, SPACING.sm as i8));
+            .margin(Margin::symmetric(12, 12));
         let edit = if secret { edit.password(true) } else { edit };
         ui.add_sized([width, MAIN], edit)
     })

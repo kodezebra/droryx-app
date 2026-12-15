@@ -8,6 +8,24 @@ use app_core::domain::clinical::{Encounter, QUEUE_CALLED, QUEUE_IN_PROGRESS, QUE
 use uuid::Uuid;
 
 impl NotesApp {
+    /// Today's active queue entry for a patient, if already queued.
+    pub(crate) fn active_queue_entry(
+        &self,
+        patient_id: Uuid,
+    ) -> Option<app_core::domain::clinical::QueueEntryView> {
+        self.clinic
+            .queue
+            .iter()
+            .find(|v| {
+                v.entry.patient_id == patient_id
+                    && matches!(
+                        v.entry.status.as_str(),
+                        QUEUE_WAITING | QUEUE_CALLED | QUEUE_IN_PROGRESS
+                    )
+            })
+            .cloned()
+    }
+
     pub fn show_queue(&mut self, ui: &mut egui::Ui) {
         if !self.ensure_connected(ui) {
             return;
@@ -208,7 +226,7 @@ impl NotesApp {
     fn queue_context(&mut self, ui: &mut egui::Ui) -> Option<Encounter> {
         let mut started: Option<Encounter> = None;
         egui::ScrollArea::vertical().show(ui, |ui| {
-            if let Some(patient) = &self.clinic.selected_patient {
+            if let Some(patient) = self.clinic.selected_patient.clone() {
                 section_card(ui, |ui| {
                     ui.label(shared_ui::components::semibold("Walk-in"));
                     ui.add_space(4.0);
@@ -220,6 +238,12 @@ impl NotesApp {
                     ui.add_space(8.0);
                     if shared_ui::components::primary_button(ui, "Add to today's queue").clicked() {
                         let id = patient.id;
+                        if let Some(view) = self.active_queue_entry(id) {
+                            self.clinic.selected_queue_id = Some(view.entry.id);
+                            self.status =
+                                "Patient is already in today's queue (selected below).".into();
+                            return;
+                        }
                         if let Some(adapter) = self.adapter.clone() {
                             match adapter.create_queue(&self.rt, id) {
                                 Ok(_) => {

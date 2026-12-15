@@ -291,6 +291,16 @@ impl NotesApp {
     }
 
     fn add_to_queue(&mut self, patient_id: Uuid) {
+        if let Some(view) = self.active_queue_entry(patient_id) {
+            self.clinic.selected_queue_id = Some(view.entry.id);
+            self.status = format!(
+                "Already in today's queue — {} since {}.",
+                view.entry.status,
+                view.entry.created_at.format("%H:%M")
+            );
+            self.screen = Screen::Queue;
+            return;
+        }
         let Some(adapter) = self.adapter.clone() else {
             return;
         };

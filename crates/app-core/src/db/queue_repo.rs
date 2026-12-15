@@ -153,6 +153,27 @@ pub fn get_queue(conn: &Connection, id: Uuid) -> Result<Option<QueueEntry>> {
         .optional()?)
 }
 
+/// The patient's active queue entry for a date (WAITING/CALLED/
+/// IN_PROGRESS), if any — the duplicate guard for add-to-queue.
+pub fn find_active_for_patient_date(
+    conn: &Connection,
+    patient_id: Uuid,
+    date: &str,
+) -> Result<Option<QueueEntry>> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {QUEUE_COLUMNS} FROM queue_entries
+                 WHERE patient_id = ?1 AND queue_date = ?2
+                   AND status IN ('WAITING', 'CALLED', 'IN_PROGRESS')
+                 ORDER BY created_at LIMIT 1"
+            ),
+            params![patient_id.to_string(), date],
+            row_to_queue,
+        )
+        .optional()?)
+}
+
 pub fn require_queue(conn: &Connection, id: Uuid) -> Result<QueueEntry> {
     get_queue(conn, id)?.ok_or_else(|| AppError::not_found("queue entry not found"))
 }

@@ -93,11 +93,37 @@ impl VisitsService {
         let mut db = self.db.lock().expect("db lock poisoned");
         let tx = db.transaction()?;
         let appt = queue_repo::require_appointment(&tx, id)?;
+        // Idempotent retry / already queued via walk-in: return the
+        // active entry instead of creating a duplicate.
+        if appt.status == APPT_CHECKED_IN {
+            if let Some(existing) = queue_repo::find_active_for_patient_date(
+                &tx,
+                appt.patient_id,
+                &support::today_local(),
+            )? {
+                return Ok(existing);
+            }
+        }
         if appt.status != APPT_BOOKED {
             return Err(AppError::validation(format!(
                 "appointment is {}, not BOOKED",
                 appt.status
             )));
+        }
+        if let Some(existing) =
+            queue_repo::find_active_for_patient_date(&tx, appt.patient_id, &support::today_local())?
+        {
+            queue_repo::set_appointment_status(&tx, id, APPT_CHECKED_IN)?;
+            support::audit(
+                &tx,
+                actor,
+                "APPOINTMENT_CHECKED_IN",
+                "appointment",
+                &id.to_string(),
+                Some(existing.id.to_string()),
+            )?;
+            tx.commit()?;
+            return Ok(existing);
         }
         queue_repo::set_appointment_status(&tx, id, APPT_CHECKED_IN)?;
         let entry = new_queue_entry(appt.patient_id, Some(id), "Outpatient", "NORMAL");
@@ -136,6 +162,26 @@ impl VisitsService {
         let mut db = self.db.lock().expect("db lock poisoned");
         let tx = db.transaction()?;
         patients_repo::require(&tx, input.patient_id)?;
+        // Duplicate guard: an active entry for today is returned
+        // as-is (double-clicks/retries/second stations cannot create
+        // a second waiting visit). Completed/cancelled/no-show
+        // entries do not block a later visit the same day.
+        if let Some(existing) = queue_repo::find_active_for_patient_date(
+            &tx,
+            input.patient_id,
+            &support::today_local(),
+        )? {
+            support::audit(
+                &tx,
+                actor,
+                "QUEUE_DUPLICATE_IGNORED",
+                "queue_entry",
+                &existing.id.to_string(),
+                Some(existing.status.clone()),
+            )?;
+            tx.commit()?;
+            return Ok(existing);
+        }
         let entry = new_queue_entry(
             input.patient_id,
             input.appointment_id,

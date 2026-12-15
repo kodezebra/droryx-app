@@ -1,5 +1,8 @@
 use crate::app::NotesApp;
-use crate::components::{empty_hint, label_row};
+use crate::components::table::{
+    cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
+};
+use crate::components::{combo_field, empty_hint, field, pane_left_width, wide_enough};
 use app_core::domain::billing::{PaymentInput, PAYMENT_METHODS};
 use uuid::Uuid;
 
@@ -10,109 +13,211 @@ impl NotesApp {
         }
         ui.heading("Billing");
         ui.add_space(8.0);
-
-        if let Some(encounter_id) = self.clinic.selected_encounter_id {
-            if shared_ui::components::primary_button(ui, "Open invoice for current visit").clicked()
-            {
-                self.open_encounter_invoice(encounter_id);
-            }
-            ui.add_space(8.0);
+        if wide_enough(ui, 900.0) {
+            let left_w = pane_left_width(ui.available_width(), 540.0);
+            egui_extras::StripBuilder::new(ui)
+                .size(egui_extras::Size::exact(left_w))
+                .size(egui_extras::Size::remainder())
+                .cell_layout(egui::Layout::top_down(egui::Align::LEFT))
+                .horizontal(|mut strip| {
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
+                            .show(ui, |ui| {
+                                self.invoices_table(ui, f32::INFINITY);
+                            });
+                    });
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
+                            .show(ui, |ui| {
+                                self.invoice_detail(ui);
+                            });
+                    });
+                });
+        } else {
+            self.invoices_table(ui, 300.0);
+            ui.add_space(12.0);
+            self.invoice_detail(ui);
         }
+    }
 
-        let invoices = self.clinic.invoices.clone();
-        let mut open_id: Option<Uuid> = None;
-        if invoices.is_empty() {
+    fn invoices_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
+        ui.label(
+            shared_ui::components::semibold(format!("Invoices ({})", self.clinic.invoices.len()))
+                .size(18.0),
+        );
+        ui.add_space(6.0);
+        if self.clinic.invoices.is_empty() {
             empty_hint(
                 ui,
                 "No invoices yet. Open one from a visit after dispensing.",
             );
-        } else {
-            egui::ScrollArea::vertical()
-                .max_height(240.0)
-                .show(ui, |ui| {
-                    for invoice in &invoices {
-                        let name = self
-                            .clinic
-                            .patients
-                            .iter()
-                            .find(|p| p.id == invoice.patient_id)
-                            .map(|p| p.full_name())
-                            .unwrap_or_else(|| "Patient".to_string());
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(&invoice.invoice_number).strong());
-                            ui.label(name);
-                            ui.label(format!("{} UGX", invoice.total));
-                            ui.label(&invoice.status);
-                            if shared_ui::components::secondary_compact(ui, "Open").clicked() {
-                                open_id = Some(invoice.id);
-                            }
-                        });
-                        ui.add_space(4.0);
-                    }
-                });
+            return;
         }
+        let invoices = self.clinic.invoices.clone();
+        let mut open_id: Option<Uuid> = None;
+        data_table(ui)
+            .column(fixed(132.0))
+            .column(flex())
+            .column(fixed(104.0))
+            .column(fixed(118.0))
+            .column(fixed(96.0))
+            .max_scroll_height(max_height)
+            .header(HEADER_HEIGHT, |mut header| {
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Invoice")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Patient")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Total (UGX)")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Status")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "")));
+            })
+            .body(|mut body| {
+                for invoice in &invoices {
+                    let name = self
+                        .clinic
+                        .patients
+                        .iter()
+                        .find(|p| p.id == invoice.patient_id)
+                        .map(|p| p.full_name())
+                        .unwrap_or_else(|| "Patient".to_string());
+                    body.row(ROW_HEIGHT, |mut row| {
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                ui.label(egui::RichText::new(&invoice.invoice_number).strong());
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                ui.label(&name);
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                number_cell(ui, &invoice.total.to_string());
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                ui.label(&invoice.status);
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                if shared_ui::components::secondary_compact(ui, "Open").clicked() {
+                                    open_id = Some(invoice.id);
+                                }
+                            });
+                        });
+                    });
+                }
+            });
         if let Some(id) = open_id {
             self.open_invoice(id);
         }
+    }
 
-        if let Some(detail) = self.clinic.selected_invoice.clone() {
-            ui.add_space(16.0);
-            ui.label(
-                shared_ui::components::semibold(format!(
-                    "{} — {} UGX outstanding",
-                    detail.invoice.invoice_number, detail.balance
-                ))
-                .size(18.0),
-            );
-            ui.add_space(6.0);
-            for item in &detail.items {
-                ui.label(format!(
-                    "{} · {} × {} = {}",
-                    item.description, item.quantity, item.unit_price, item.total
-                ));
+    fn invoice_detail(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            if let Some(encounter_id) = self.clinic.selected_encounter_id {
+                if shared_ui::components::primary_button(ui, "Open invoice for current visit")
+                    .clicked()
+                {
+                    self.open_encounter_invoice(encounter_id);
+                }
+                ui.add_space(12.0);
             }
-            if detail.items.is_empty() {
-                ui.label("No charges yet (dispensed medicines appear here automatically).");
-            }
-            ui.add_space(8.0);
-            for payment in &detail.payments {
-                ui.label(format!(
-                    "{} · {} · {} UGX{}",
-                    payment.receipt_number,
-                    payment.payment_method,
-                    payment.amount,
-                    payment
-                        .reference_number
-                        .as_ref()
-                        .map(|r| format!(" · ref {r}"))
-                        .unwrap_or_default()
-                ));
-            }
+            let Some(detail) = self.clinic.selected_invoice.clone() else {
+                empty_hint(
+                    ui,
+                    "Select an invoice on the left to see its charges and record a payment.",
+                );
+                return;
+            };
+            shared_ui::components::card(ui, |ui| {
+                ui.label(
+                    shared_ui::components::semibold(format!(
+                        "{} — {} UGX outstanding",
+                        detail.invoice.invoice_number, detail.balance
+                    ))
+                    .size(20.0),
+                );
+                ui.add_space(2.0);
+                ui.label(format!("Status: {}", detail.invoice.status));
+                ui.add_space(12.0);
+                ui.label(shared_ui::components::semibold("Charges"));
+                ui.add_space(6.0);
+                if detail.items.is_empty() {
+                    ui.label("No charges yet (dispensed medicines appear here automatically).");
+                }
+                for item in &detail.items {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(&item.description);
+                        ui.label(format!(
+                            "{} × {} = {}",
+                            item.quantity, item.unit_price, item.total
+                        ));
+                    });
+                    ui.add_space(4.0);
+                }
+                ui.add_space(8.0);
+                ui.label(shared_ui::components::semibold("Payments"));
+                ui.add_space(6.0);
+                if detail.payments.is_empty() {
+                    ui.label("No payments recorded yet.");
+                }
+                for payment in &detail.payments {
+                    ui.label(format!(
+                        "{} · {} · {} UGX{}",
+                        payment.receipt_number,
+                        payment.payment_method,
+                        payment.amount,
+                        payment
+                            .reference_number
+                            .as_ref()
+                            .map(|r| format!(" · ref {r}"))
+                            .unwrap_or_default()
+                    ));
+                    ui.add_space(2.0);
+                }
+            });
 
             if detail.invoice.status != "PAID" {
-                ui.add_space(10.0);
-                ui.horizontal_wrapped(|ui| {
-                    label_row(ui, "Amount (UGX)", &mut self.clinic.pay_amount);
-                    label_row(ui, "Reference", &mut self.clinic.pay_reference);
-                });
-                let methods = PAYMENT_METHODS;
-                egui::ComboBox::from_id_salt("pay_method")
-                    .selected_text(self.clinic.pay_method.clone())
-                    .show_ui(ui, |ui| {
-                        for method in methods {
-                            if ui
-                                .selectable_label(self.clinic.pay_method == method, method)
-                                .clicked()
-                            {
-                                self.clinic.pay_method = method.to_string();
-                            }
+                ui.add_space(12.0);
+                shared_ui::components::card(ui, |ui| {
+                    ui.label(shared_ui::components::semibold("Record payment"));
+                    ui.add_space(10.0);
+                    field(
+                        ui,
+                        "Amount (UGX)",
+                        &mut self.clinic.pay_amount,
+                        "Whole shillings",
+                        true,
+                    );
+                    ui.add_space(10.0);
+                    combo_field(
+                        ui,
+                        "Method",
+                        &mut self.clinic.pay_method,
+                        &PAYMENT_METHODS,
+                        "pay_method",
+                    );
+                    ui.add_space(10.0);
+                    field(
+                        ui,
+                        "Reference",
+                        &mut self.clinic.pay_reference,
+                        "e.g. MoMo transaction id (optional)",
+                        false,
+                    );
+                    ui.add_space(14.0);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if shared_ui::components::primary_button(ui, "Record payment").clicked() {
+                            self.record_payment(detail.invoice.id);
                         }
                     });
-                if shared_ui::components::primary_button(ui, "Record payment").clicked() {
-                    self.record_payment(detail.invoice.id);
-                }
+                });
             }
-        }
+        });
     }
 
     fn open_encounter_invoice(&mut self, encounter_id: Uuid) {

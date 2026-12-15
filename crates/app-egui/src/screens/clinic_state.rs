@@ -21,6 +21,7 @@ pub struct ClinicUi {
     pub pending_rx: Vec<PrescriptionView>,
     pub invoices: Vec<Invoice>,
 
+    pub selected_queue_id: Option<Uuid>,
     pub selected_patient: Option<Patient>,
     pub patient_encounters: Vec<Encounter>,
     pub selected_encounter_id: Option<Uuid>,

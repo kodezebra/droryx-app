@@ -297,7 +297,14 @@ impl NotesApp {
             return;
         };
         match adapter.encounter_detail(&self.rt, id) {
-            Ok(detail) => self.clinic.encounter_detail = Some(detail),
+            Ok(detail) => {
+                let patient_id = detail.patient.id;
+                self.clinic.encounter_detail = Some(detail);
+                // Storyboard context: this patient's other visits.
+                if let Ok(encounters) = adapter.list_patient_encounters(&self.rt, patient_id) {
+                    self.clinic.patient_encounters = encounters;
+                }
+            }
             Err(message) => self.status = format!("Could not load encounter: {message}"),
         }
     }

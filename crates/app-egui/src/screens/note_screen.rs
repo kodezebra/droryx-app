@@ -1,7 +1,16 @@
 use crate::app::NotesApp;
-use crate::components::label_row;
+use crate::components::{field, form_grid_2};
 use app_core::domain::clinical::{ClinicalNoteInput, DiagnosisInput};
+use shared_ui::tokens::SPACING;
 use uuid::Uuid;
+
+fn soap_field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = SPACING.xs;
+        shared_ui::components::field_label(ui, label);
+        shared_ui::components::text_area(ui, value, hint, 64.0);
+    });
+}
 
 impl NotesApp {
     pub(crate) fn notes_section(
@@ -37,7 +46,7 @@ impl NotesApp {
                         sign_id = Some(note.id);
                     }
                 });
-                ui.add_space(4.0);
+                ui.add_space(6.0);
             }
             if detail.notes.is_empty() {
                 ui.label("No notes yet.");
@@ -55,14 +64,40 @@ impl NotesApp {
                 return;
             }
             if !closed {
-                ui.add_space(8.0);
-                label_row(ui, "Subjective", &mut self.clinic.n_subjective);
-                label_row(ui, "Objective", &mut self.clinic.n_objective);
-                label_row(ui, "Assessment", &mut self.clinic.n_assessment);
-                label_row(ui, "Plan", &mut self.clinic.n_plan);
-                if shared_ui::components::primary_button(ui, "Save draft note").clicked() {
-                    self.save_note();
-                }
+                ui.add_space(10.0);
+                soap_field(
+                    ui,
+                    "Subjective",
+                    &mut self.clinic.n_subjective,
+                    "Presenting complaint, history…",
+                );
+                ui.add_space(10.0);
+                soap_field(
+                    ui,
+                    "Objective",
+                    &mut self.clinic.n_objective,
+                    "Examination findings, vitals review…",
+                );
+                ui.add_space(10.0);
+                soap_field(
+                    ui,
+                    "Assessment",
+                    &mut self.clinic.n_assessment,
+                    "Impression…",
+                );
+                ui.add_space(10.0);
+                soap_field(
+                    ui,
+                    "Plan",
+                    &mut self.clinic.n_plan,
+                    "Treatment, follow-up instructions…",
+                );
+                ui.add_space(12.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if shared_ui::components::primary_button(ui, "Save draft note").clicked() {
+                        self.save_note();
+                    }
+                });
             }
         });
     }
@@ -103,20 +138,38 @@ impl NotesApp {
                     "{} — {} ({})",
                     diagnosis.icd10_code, diagnosis.description, diagnosis.diagnosis_type
                 ));
+                ui.add_space(2.0);
             }
             if detail.diagnoses.is_empty() {
                 ui.label("No diagnoses yet.");
             }
             if !closed {
-                ui.add_space(6.0);
-                ui.horizontal_wrapped(|ui| {
-                    label_row(ui, "ICD-10 code", &mut self.clinic.d_code);
-                    label_row(ui, "Description", &mut self.clinic.d_description);
-                    ui.checkbox(&mut self.clinic.d_primary, "Primary");
+                ui.add_space(10.0);
+                form_grid_2(ui, |cols| {
+                    field(
+                        &mut cols[0],
+                        "ICD-10 code",
+                        &mut self.clinic.d_code,
+                        "e.g. J06.9",
+                        true,
+                    );
+                    field(
+                        &mut cols[1],
+                        "Description",
+                        &mut self.clinic.d_description,
+                        "e.g. Acute upper respiratory infection",
+                        true,
+                    );
                 });
-                if shared_ui::components::secondary_button(ui, "Add diagnosis").clicked() {
-                    self.add_diagnosis();
-                }
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.clinic.d_primary, "Primary diagnosis");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if shared_ui::components::secondary_button(ui, "Add diagnosis").clicked() {
+                            self.add_diagnosis();
+                        }
+                    });
+                });
             }
         });
     }

@@ -1,7 +1,8 @@
 use crate::app::{NotesApp, Screen};
-use crate::components::{empty_hint, label_row};
-use crate::screens::clinic_state::{parse_opt_f64, parse_opt_i64};
-use app_core::domain::clinical::{VitalsInput, ENCOUNTER_CLOSED};
+use crate::components::empty_hint;
+use app_core::domain::clinical::{EncounterDetail, ENCOUNTER_CLOSED, NOTE_SIGNED};
+use shared_ui::components as ui;
+use shared_ui::tokens::SPACING;
 
 impl NotesApp {
     pub fn show_consultation(&mut self, ui: &mut egui::Ui) {
@@ -15,7 +16,7 @@ impl NotesApp {
                 ui,
                 "No visit open. Start a visit from the Queue, or open one from a patient's Visits list.",
             );
-            if shared_ui::components::primary_button(ui, "Go to Queue").clicked() {
+            if ui::primary_button(ui, "Go to Queue").clicked() {
                 self.screen = Screen::Queue;
             }
             return;
@@ -27,160 +28,177 @@ impl NotesApp {
             empty_hint(ui, "Could not load this visit.");
             return;
         };
-        let encounter = detail.encounter.clone();
-        let patient = detail.patient.clone();
-        let closed = encounter.status == ENCOUNTER_CLOSED;
-
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            // Patient header: identity + safety context first.
-            shared_ui::components::card(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(shared_ui::components::semibold(patient.full_name()).size(18.0));
-                    ui.label(&patient.patient_number);
-                    ui.label(format!(
-                        "{} · {}",
-                        patient.sex,
-                        patient.date_of_birth.as_deref().unwrap_or("DOB —")
-                    ));
-                    if let Some(blood) = &patient.blood_group {
-                        ui.label(format!("Blood {blood}"));
-                    }
-                    ui.label(format!(
-                        "{} · {}",
-                        encounter.encounter_number, encounter.status
-                    ));
+        let avail = ui.available_width();
+        if avail >= 1150.0 {
+            // Storyboard: persistent patient context on the left.
+            egui_extras::StripBuilder::new(ui)
+                .size(egui_extras::Size::exact(292.0))
+                .size(egui_extras::Size::remainder())
+                .cell_layout(egui::Layout::top_down(egui::Align::LEFT))
+                .horizontal(|mut strip| {
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(SPACING.md as i8))
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical().show(ui, |ui| {
+                                    self.patient_storyboard(ui, &detail);
+                                });
+                            });
+                    });
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(SPACING.md as i8))
+                            .show(ui, |ui| {
+                                self.consultation_work(ui, &detail);
+                            });
+                    });
                 });
+        } else if avail >= 850.0 {
+            // Medium: context becomes a compact summary strip on top.
+            self.patient_summary_strip(ui, &detail);
+            ui.add_space(12.0);
+            self.consultation_work(ui, &detail);
+        } else {
+            egui::CollapsingHeader::new("Patient summary")
+                .default_open(true)
+                .show(ui, |ui| {
+                    self.patient_storyboard(ui, &detail);
+                });
+            ui.add_space(12.0);
+            self.consultation_work(ui, &detail);
+        }
+    }
+
+    /// Epic-Storyboard-style persistent patient context column.
+    fn patient_storyboard(&mut self, ui: &mut egui::Ui, detail: &EncounterDetail) {
+        let patient = &detail.patient;
+        ui::card(ui, |ui| {
+            ui.label(ui::semibold(patient.full_name()).size(20.0));
+            ui.add_space(2.0);
+            ui.label(&patient.patient_number);
+            ui.add_space(8.0);
+            ui.label(format!(
+                "Sex {} · Born {}",
+                patient.sex,
+                patient.date_of_birth.as_deref().unwrap_or("—")
+            ));
+            if let Some(blood) = &patient.blood_group {
+                ui.label(format!("Blood group {blood}"));
+            }
+            if let Some(phone) = &patient.phone {
+                ui.label(phone.clone());
+            }
+        });
+        ui.add_space(12.0);
+        if let Some(allergies) = &patient.allergies {
+            if !allergies.is_empty() {
+                ui::card(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new("⚠ Allergies")
+                            .strong()
+                            .color(ui.visuals().error_fg_color),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(allergies.clone());
+                });
+                ui.add_space(12.0);
+            }
+        }
+        if let Some(chronic) = &patient.chronic_conditions {
+            if !chronic.is_empty() {
+                ui::card(ui, |ui| {
+                    ui.label(ui::semibold("Chronic conditions"));
+                    ui.add_space(4.0);
+                    ui.label(chronic.clone());
+                });
+                ui.add_space(12.0);
+            }
+        }
+        ui::card(ui, |ui| {
+            ui.label(ui::semibold("Recent visits"));
+            ui.add_space(6.0);
+            if self.clinic.patient_encounters.is_empty() {
+                ui.label("No other visits recorded.");
+                return;
+            }
+            let encounters = self.clinic.patient_encounters.clone();
+            for encounter in &encounters {
+                let current = encounter.id == detail.encounter.id;
+                ui.horizontal_wrapped(|ui| {
+                    if current {
+                        ui.label(egui::RichText::new(&encounter.encounter_number).strong());
+                    } else {
+                        ui.label(&encounter.encounter_number);
+                    }
+                    ui.label(encounter.started_at.format("%Y-%m-%d").to_string());
+                    ui.label(&encounter.status);
+                });
+                ui.add_space(6.0);
+            }
+        });
+    }
+
+    fn patient_summary_strip(&mut self, ui: &mut egui::Ui, detail: &EncounterDetail) {
+        let patient = &detail.patient;
+        ui::card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(ui::semibold(patient.full_name()).size(18.0));
+                ui.label(&patient.patient_number);
+                ui.label(format!(
+                    "{} · {}",
+                    patient.sex,
+                    patient.date_of_birth.as_deref().unwrap_or("DOB —")
+                ));
+                if let Some(blood) = &patient.blood_group {
+                    ui.label(format!("Blood {blood}"));
+                }
                 if let Some(allergies) = &patient.allergies {
                     if !allergies.is_empty() {
                         ui.label(
-                            egui::RichText::new(format!("⚠ Allergies: {allergies}"))
+                            egui::RichText::new(format!("⚠ {allergies}"))
                                 .color(ui.visuals().error_fg_color),
                         );
                     }
                 }
-                if let Some(chronic) = &patient.chronic_conditions {
-                    if !chronic.is_empty() {
-                        ui.label(format!("Chronic conditions: {chronic}"));
-                    }
-                }
+            });
+        });
+    }
+
+    fn consultation_work(&mut self, ui: &mut egui::Ui, detail: &EncounterDetail) {
+        let closed = detail.encounter.status == ENCOUNTER_CLOSED;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            // Stage chips (athena-style encounter progress).
+            ui.horizontal_wrapped(|ui| {
+                let has_vitals = !detail.vitals.is_empty();
+                let has_signed = detail.notes.iter().any(|n| n.status == NOTE_SIGNED);
+                let has_rx = !detail.prescriptions.is_empty();
+                stage_chip(ui, "Triage done", has_vitals);
+                stage_chip(ui, "Note signed", has_signed);
+                stage_chip(ui, "Prescription sent", has_rx);
+                stage_chip(ui, "Visit closed", closed);
+                ui.add_space(8.0);
+                ui.label(ui::semibold(&detail.encounter.encounter_number));
+                ui.label(&detail.encounter.status);
             });
             ui.add_space(12.0);
-
-            self.vitals_section(ui, &detail, closed);
+            self.vitals_section(ui, detail, closed);
             ui.add_space(12.0);
-            self.notes_section(ui, &detail, closed);
+            self.notes_section(ui, detail, closed);
             ui.add_space(12.0);
-            self.diagnoses_section(ui, &detail, closed);
+            self.diagnoses_section(ui, detail, closed);
             ui.add_space(12.0);
-            self.prescription_section(ui, &detail, closed);
-
+            self.prescription_section(ui, detail, closed);
             if !closed {
                 ui.add_space(16.0);
-                if shared_ui::components::primary_button(ui, "Close visit").clicked() {
+                if ui::primary_button(ui, "Close visit").clicked() {
                     self.close_current_encounter();
                 }
-                shared_ui::components::caption(
+                ui::caption(
                     ui,
                     "Closing requires a signed note. Signed notes cannot be edited afterwards.",
                 );
             }
         });
-    }
-
-    fn vitals_section(
-        &mut self,
-        ui: &mut egui::Ui,
-        detail: &app_core::domain::clinical::EncounterDetail,
-        closed: bool,
-    ) {
-        shared_ui::components::card(ui, |ui| {
-            ui.label(shared_ui::components::semibold("Vitals / triage"));
-            ui.add_space(6.0);
-            if let Some(latest) = detail.vitals.last() {
-                let mut parts: Vec<String> = Vec::new();
-                if let Some(t) = latest.temperature {
-                    parts.push(format!("Temp {t}"));
-                }
-                if let (Some(s), Some(d)) = (
-                    latest.blood_pressure_systolic,
-                    latest.blood_pressure_diastolic,
-                ) {
-                    parts.push(format!("BP {s}/{d}"));
-                }
-                if let Some(p) = latest.pulse {
-                    parts.push(format!("Pulse {p}"));
-                }
-                if let Some(r) = latest.respiratory_rate {
-                    parts.push(format!("Resp {r}"));
-                }
-                if let Some(s) = latest.spo2 {
-                    parts.push(format!("SpO2 {s}%"));
-                }
-                if let Some(w) = latest.weight {
-                    parts.push(format!("Weight {w} kg"));
-                }
-                if let Some(h) = latest.height {
-                    parts.push(format!("Height {h} cm"));
-                }
-                if let Some(g) = latest.blood_glucose {
-                    parts.push(format!("Glucose {g}"));
-                }
-                if let Some(p) = latest.pain_score {
-                    parts.push(format!("Pain {p}/10"));
-                }
-                ui.label(parts.join(" · "));
-                ui.add_space(4.0);
-            } else {
-                ui.label("No vitals recorded for this visit yet.");
-                ui.add_space(4.0);
-            }
-            if !closed {
-                ui.horizontal_wrapped(|ui| {
-                    label_row(ui, "Temp °C", &mut self.clinic.v_temp);
-                    label_row(ui, "BP systolic", &mut self.clinic.v_bp_sys);
-                    label_row(ui, "BP diastolic", &mut self.clinic.v_bp_dia);
-                    label_row(ui, "Pulse", &mut self.clinic.v_pulse);
-                    label_row(ui, "Resp rate", &mut self.clinic.v_rr);
-                    label_row(ui, "SpO2 %", &mut self.clinic.v_spo2);
-                    label_row(ui, "Weight kg", &mut self.clinic.v_weight);
-                    label_row(ui, "Height cm", &mut self.clinic.v_height);
-                    label_row(ui, "Glucose", &mut self.clinic.v_glucose);
-                    label_row(ui, "Pain /10", &mut self.clinic.v_pain);
-                });
-                if shared_ui::components::secondary_button(ui, "Record vitals").clicked() {
-                    self.record_vitals();
-                }
-            }
-        });
-    }
-
-    fn record_vitals(&mut self) {
-        let (Some(adapter), Some(encounter_id)) =
-            (self.adapter.clone(), self.clinic.selected_encounter_id)
-        else {
-            return;
-        };
-        let c = &self.clinic;
-        let input = VitalsInput {
-            temperature: parse_opt_f64(&c.v_temp),
-            blood_pressure_systolic: parse_opt_i64(&c.v_bp_sys),
-            blood_pressure_diastolic: parse_opt_i64(&c.v_bp_dia),
-            pulse: parse_opt_i64(&c.v_pulse),
-            respiratory_rate: parse_opt_i64(&c.v_rr),
-            spo2: parse_opt_i64(&c.v_spo2),
-            weight: parse_opt_f64(&c.v_weight),
-            height: parse_opt_f64(&c.v_height),
-            blood_glucose: parse_opt_f64(&c.v_glucose),
-            pain_score: parse_opt_i64(&c.v_pain),
-        };
-        match adapter.add_vitals(&self.rt, encounter_id, input) {
-            Ok(_) => {
-                self.clinic.clear_vitals_form();
-                self.status = "Vitals recorded.".into();
-                self.reload_encounter();
-            }
-            Err(message) => self.status = format!("Record vitals failed: {message}"),
-        }
     }
 
     fn close_current_encounter(&mut self) {
@@ -198,4 +216,15 @@ impl NotesApp {
             Err(message) => self.status = format!("Close failed: {message}"),
         }
     }
+}
+
+fn stage_chip(ui: &mut egui::Ui, label: &str, done: bool) {
+    let palette = shared_ui::theme::current(ui.ctx());
+    let (text, color): (String, egui::Color32) = if done {
+        (format!("✓ {label}"), palette.success.into())
+    } else {
+        (label.to_string(), palette.text_muted.into())
+    };
+    ui.label(egui::RichText::new(text).color(color).strong());
+    ui.label("›");
 }

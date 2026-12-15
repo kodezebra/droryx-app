@@ -114,6 +114,7 @@ dependencies = [
  "dirs",
  "eframe",
  "egui",
+ "egui_extras",
  "lan-net",
  "rfd",
  "rusqlite",

@@ -1,5 +1,8 @@
 use crate::app::NotesApp;
-use crate::components::{empty_hint, label_row};
+use crate::components::table::{
+    cell_pad, data_table, fixed, flex, header_label, number_cell, HEADER_HEIGHT, ROW_HEIGHT,
+};
+use crate::components::{empty_hint, pane_left_width, wide_enough};
 use app_core::domain::pharmacy::{MedicineInput, ReceiveStockInput};
 use uuid::Uuid;
 
@@ -19,8 +22,48 @@ impl NotesApp {
         }
         ui.heading("Pharmacy");
         ui.add_space(8.0);
+        if wide_enough(ui, 900.0) {
+            let left_w = pane_left_width(ui.available_width(), 520.0);
+            egui_extras::StripBuilder::new(ui)
+                .size(egui_extras::Size::exact(left_w))
+                .size(egui_extras::Size::remainder())
+                .cell_layout(egui::Layout::top_down(egui::Align::LEFT))
+                .horizontal(|mut strip| {
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical().show(ui, |ui| {
+                                    self.stock_table(ui, 300.0);
+                                    ui.add_space(16.0);
+                                    self.medicine_form(ui);
+                                    ui.add_space(16.0);
+                                    self.receive_form(ui);
+                                });
+                            });
+                    });
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
+                            .show(ui, |ui| {
+                                self.pending_section(ui);
+                            });
+                    });
+                });
+        } else {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                self.pending_section(ui);
+                ui.add_space(16.0);
+                self.stock_table(ui, 260.0);
+                ui.add_space(16.0);
+                self.medicine_form(ui);
+                ui.add_space(16.0);
+                self.receive_form(ui);
+            });
+        }
+    }
 
-        // Dispense queue.
+    fn pending_section(&mut self, ui: &mut egui::Ui) {
         ui.label(shared_ui::components::semibold("Prescriptions to dispense").size(18.0));
         ui.add_space(6.0);
         let pending = self.clinic.pending_rx.clone();
@@ -30,122 +73,106 @@ impl NotesApp {
                 ui,
                 "No prescriptions waiting. New ones from consultations appear here automatically.",
             );
-        } else {
-            egui::ScrollArea::vertical()
-                .max_height(260.0)
-                .show(ui, |ui| {
-                    for view in &pending {
-                        ui.group(|ui| {
-                            ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(&view.patient_name).strong());
-                                ui.label(&view.patient_number);
-                                ui.label(&view.prescription.prescription_number);
-                                ui.label(&view.prescription.status);
-                            });
-                            for item in &view.items {
-                                let name = self
-                                    .clinic
-                                    .medicines
-                                    .iter()
-                                    .find(|m| m.medicine.id == item.medicine_id)
-                                    .map(|m| m.medicine.name.clone())
-                                    .unwrap_or_else(|| "Medicine".to_string());
-                                ui.label(format!(
-                                    "{name} — {} {} {} {} · prescribed {} · dispensed {}",
-                                    item.dose,
-                                    item.route,
-                                    item.frequency,
-                                    item.duration,
-                                    item.quantity,
-                                    item.quantity_dispensed
-                                ));
-                            }
-                            if shared_ui::components::primary_compact(ui, "Dispense remaining")
-                                .clicked()
-                            {
-                                dispense_id = Some(view.prescription.id);
-                            }
-                        });
-                        ui.add_space(6.0);
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for view in &pending {
+                shared_ui::components::card(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(egui::RichText::new(&view.patient_name).strong());
+                        ui.label(&view.patient_number);
+                        ui.label(&view.prescription.prescription_number);
+                        ui.label(&view.prescription.status);
+                    });
+                    ui.add_space(6.0);
+                    for item in &view.items {
+                        let name = self
+                            .clinic
+                            .medicines
+                            .iter()
+                            .find(|m| m.medicine.id == item.medicine_id)
+                            .map(|m| m.medicine.name.clone())
+                            .unwrap_or_else(|| "Medicine".to_string());
+                        ui.label(format!(
+                            "{name} — {} {} {} {} · prescribed {} · dispensed {}",
+                            item.dose,
+                            item.route,
+                            item.frequency,
+                            item.duration,
+                            item.quantity,
+                            item.quantity_dispensed
+                        ));
+                    }
+                    ui.add_space(10.0);
+                    if shared_ui::components::primary_button(ui, "Dispense remaining").clicked() {
+                        dispense_id = Some(view.prescription.id);
                     }
                 });
-        }
+                ui.add_space(10.0);
+            }
+        });
         if let Some(id) = dispense_id {
             self.dispense_prescription(id);
         }
+    }
 
-        ui.add_space(16.0);
+    fn stock_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
         ui.label(shared_ui::components::semibold("Stock").size(18.0));
         ui.add_space(6.0);
         let medicines = self.clinic.medicines.clone();
         if medicines.is_empty() {
             ui.label("No medicines yet. Add one below.");
-        } else {
-            for stock in &medicines {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&stock.medicine.code).strong());
-                    ui.label(format!(
-                        "{} — {} remaining{}",
-                        stock.medicine.name,
-                        stock.quantity_remaining,
-                        stock
-                            .nearest_expiry
-                            .as_ref()
-                            .map(|e| format!(" · nearest expiry {e}"))
-                            .unwrap_or_default()
-                    ));
-                });
-            }
+            return;
         }
-
-        ui.add_space(16.0);
-        ui.label(shared_ui::components::semibold("Add medicine").size(18.0));
-        ui.horizontal_wrapped(|ui| {
-            label_row(ui, "Code", &mut self.clinic.m_code);
-            label_row(ui, "Name", &mut self.clinic.m_name);
-            label_row(ui, "Generic name", &mut self.clinic.m_generic);
-            label_row(ui, "Strength", &mut self.clinic.m_strength);
-            label_row(ui, "Form", &mut self.clinic.m_form);
-            label_row(ui, "Unit", &mut self.clinic.m_unit);
-        });
-        if shared_ui::components::secondary_button(ui, "Add medicine").clicked() {
-            self.add_medicine();
-        }
-
-        ui.add_space(16.0);
-        ui.label(shared_ui::components::semibold("Receive stock").size(18.0));
-        let selected_name = self
-            .clinic
-            .s_medicine_id
-            .and_then(|id| medicines.iter().find(|m| m.medicine.id == id))
-            .map(|m| m.medicine.name.clone())
-            .unwrap_or_else(|| "Choose medicine".to_string());
-        egui::ComboBox::from_id_salt("receive_medicine")
-            .selected_text(selected_name)
-            .show_ui(ui, |ui| {
+        data_table(ui)
+            .column(fixed(92.0))
+            .column(flex())
+            .column(fixed(84.0))
+            .column(fixed(112.0))
+            .max_scroll_height(max_height)
+            .header(HEADER_HEIGHT, |mut header| {
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Code")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Medicine")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Stock")));
+                header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Nearest expiry")));
+            })
+            .body(|mut body| {
                 for stock in &medicines {
-                    let id = stock.medicine.id;
-                    if ui
-                        .selectable_label(
-                            self.clinic.s_medicine_id == Some(id),
-                            &stock.medicine.name,
-                        )
-                        .clicked()
-                    {
-                        self.clinic.s_medicine_id = Some(id);
-                    }
+                    body.row(ROW_HEIGHT, |mut row| {
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                ui.label(egui::RichText::new(&stock.medicine.code).strong());
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(&stock.medicine.name);
+                                    let mut sub = stock.medicine.unit.clone();
+                                    if let Some(generic) = &stock.medicine.generic_name {
+                                        sub.push_str(&format!(" · {generic}"));
+                                    }
+                                    ui.label(
+                                        egui::RichText::new(sub)
+                                            .small()
+                                            .color(ui.visuals().weak_text_color()),
+                                    );
+                                });
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                number_cell(ui, &stock.quantity_remaining.to_string());
+                            });
+                        });
+                        row.col(|ui| {
+                            cell_pad(ui, |ui| {
+                                ui.label(stock.nearest_expiry.as_deref().unwrap_or("—"));
+                            });
+                        });
+                    });
                 }
             });
-        ui.horizontal_wrapped(|ui| {
-            label_row(ui, "Batch number", &mut self.clinic.s_batch);
-            label_row(ui, "Expiry (YYYY-MM-DD)", &mut self.clinic.s_expiry);
-            label_row(ui, "Purchase price (UGX)", &mut self.clinic.s_purchase);
-            label_row(ui, "Selling price (UGX)", &mut self.clinic.s_selling);
-            label_row(ui, "Quantity", &mut self.clinic.s_quantity);
-        });
-        if shared_ui::components::primary_button(ui, "Receive stock").clicked() {
-            self.receive_stock();
-        }
     }
 
     fn dispense_prescription(&mut self, prescription_id: Uuid) {
@@ -162,7 +189,7 @@ impl NotesApp {
         }
     }
 
-    fn add_medicine(&mut self) {
+    pub(crate) fn add_medicine(&mut self) {
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
@@ -189,7 +216,7 @@ impl NotesApp {
         }
     }
 
-    fn receive_stock(&mut self) {
+    pub(crate) fn receive_stock(&mut self) {
         let (Some(adapter), Some(medicine_id)) = (self.adapter.clone(), self.clinic.s_medicine_id)
         else {
             self.status = "Choose a medicine first.".into();

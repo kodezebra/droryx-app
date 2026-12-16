@@ -215,10 +215,75 @@ impl NotesApp {
         }
     }
 
-    pub(crate) fn create_lab_test(&mut self) {
+    fn clear_lab_test_form(&mut self) {
+        self.clinic.lt_editing_id = None;
+        self.clinic.lt_editing_label.clear();
+        self.clinic.lt_name.clear();
+        self.clinic.lt_synonyms.clear();
+        self.clinic.lt_category.clear();
+        self.clinic.lt_specimen = "Blood".to_string();
+        self.clinic.lt_tube.clear();
+        self.clinic.lt_type = VALUE_NUMERIC.to_string();
+        self.clinic.lt_unit.clear();
+        self.clinic.lt_ref_low.clear();
+        self.clinic.lt_ref_high.clear();
+        self.clinic.lt_ref_text.clear();
+        self.clinic.lt_price.clear();
+        self.clinic.lt_loinc.clear();
+        self.clinic.lt_explanation.clear();
+        self.clinic.lt_allowed.clear();
+        self.clinic.lt_normal.clear();
+        self.clinic.lt_panel_ids.clear();
+    }
+
+    pub(crate) fn cancel_lab_test_edit(&mut self) {
+        self.clear_lab_test_form();
+        self.status = "Edit cancelled — back to creating a new test.".into();
+    }
+
+    /// Clicking a catalogue row loads that test into the form for
+    /// editing (price, ranges, values, panel components...).
+    pub(crate) fn load_lab_test_for_edit(&mut self, id: Uuid) {
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
+        match adapter.get_lab_test(&self.rt, id) {
+            Ok(detail) => {
+                let test = &detail.test;
+                self.clinic.lt_editing_id = Some(test.id);
+                self.clinic.lt_editing_label = test.display_name.clone();
+                self.clinic.lt_name = test.display_name.clone();
+                self.clinic.lt_synonyms = test.synonyms.clone().unwrap_or_default();
+                self.clinic.lt_category = test.category.clone();
+                self.clinic.lt_specimen = test.specimen_type.clone();
+                self.clinic.lt_tube = test.tube_type.clone().unwrap_or_default();
+                self.clinic.lt_type = test.value_type.clone();
+                self.clinic.lt_unit = test.unit.clone().unwrap_or_default();
+                self.clinic.lt_ref_low = test.ref_low.map(|v| v.to_string()).unwrap_or_default();
+                self.clinic.lt_ref_high = test.ref_high.map(|v| v.to_string()).unwrap_or_default();
+                self.clinic.lt_ref_text = test.ref_text.clone().unwrap_or_default();
+                self.clinic.lt_price = test.price_ugx.to_string();
+                self.clinic.lt_loinc = test.loinc_code.clone().unwrap_or_default();
+                self.clinic.lt_explanation = test.plain_explanation.clone().unwrap_or_default();
+                self.clinic.lt_allowed = test.allowed_values.join(", ");
+                self.clinic.lt_normal = test.normal_values.join(", ");
+                self.clinic.lt_panel_ids = detail.components.iter().map(|c| c.id).collect();
+                self.status = format!(
+                    "Editing '{}' ({}) — change price/ranges/values, then Save changes.",
+                    test.display_name, test.local_code
+                );
+            }
+            Err(message) => self.status = format!("Could not load test for editing: {message}"),
+        }
+    }
+
+    /// Save the catalogue form: updates the editing test when one
+    /// is loaded, otherwise creates a new test.
+    pub(crate) fn save_lab_test(&mut self) {
+        let Some(adapter) = self.adapter.clone() else {
+            return;
+        };
+        let editing_id = self.clinic.lt_editing_id;
         let is_coded = self.clinic.lt_type.eq_ignore_ascii_case(VALUE_CODED);
         let is_panel = self.clinic.lt_type.eq_ignore_ascii_case(VALUE_PANEL);
         let input = LabTestInput {
@@ -253,27 +318,29 @@ impl NotesApp {
                 Vec::new()
             },
         };
-        match adapter.create_lab_test(&self.rt, input) {
+        let result = match editing_id {
+            Some(id) => adapter.update_lab_test(&self.rt, id, input),
+            None => adapter.create_lab_test(&self.rt, input),
+        };
+        match result {
             Ok(detail) => {
-                self.clinic.lt_name.clear();
-                self.clinic.lt_synonyms.clear();
-                self.clinic.lt_unit.clear();
-                self.clinic.lt_ref_low.clear();
-                self.clinic.lt_ref_high.clear();
-                self.clinic.lt_ref_text.clear();
-                self.clinic.lt_price.clear();
-                self.clinic.lt_loinc.clear();
-                self.clinic.lt_explanation.clear();
-                self.clinic.lt_allowed.clear();
-                self.clinic.lt_normal.clear();
-                self.clinic.lt_panel_ids.clear();
+                self.clear_lab_test_form();
                 self.status = format!(
-                    "Test '{}' saved with local code {}.",
+                    "Test '{}' saved ({}). New price/values apply to future orders.",
                     detail.test.display_name, detail.test.local_code
                 );
                 self.needs_refresh = true;
             }
-            Err(message) => self.status = format!("Create test failed: {message}"),
+            Err(message) => {
+                self.status = format!(
+                    "{} failed: {message}",
+                    if editing_id.is_some() {
+                        "Save changes"
+                    } else {
+                        "Create test"
+                    }
+                )
+            }
         }
     }
 }

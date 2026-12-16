@@ -38,7 +38,10 @@ pub fn routes() -> Router<AppState> {
             "/api/v1/lab-tests",
             get(list_lab_tests).post(create_lab_test),
         )
-        .route("/api/v1/lab-tests/{id}", get(get_lab_test))
+        .route(
+            "/api/v1/lab-tests/{id}",
+            get(get_lab_test).put(update_lab_test),
+        )
         .route(
             "/api/v1/lab-orders",
             get(list_lab_orders).post(create_lab_order),
@@ -96,6 +99,19 @@ async fn list_lab_tests(
         active_only,
         q.category.as_deref(),
         q.q.as_deref(),
+    )?))
+}
+
+async fn update_lab_test(
+    State(state): State<AppState>,
+    device: AuthedDevice,
+    Path(id): Path<Uuid>,
+    Json(input): Json<LabTestInput>,
+) -> Result<Json<LabTestDetail>> {
+    Ok(Json(state.clinic.laboratory.update_test(
+        id,
+        input,
+        &device.device_id,
     )?))
 }
 

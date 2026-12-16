@@ -190,7 +190,10 @@ pub struct ClinicUi {
     pub lab_c_test_ids: Vec<Uuid>,
     pub lab_c_priority: String,
     pub lab_c_reason: String,
-    // Catalogue (create-test) form.
+    // Catalogue (create-test) form; when lt_editing_id is set the
+    // same form edits that test instead of creating a new one.
+    pub lt_editing_id: Option<Uuid>,
+    pub lt_editing_label: String,
     pub lt_filter: String,
     pub lt_name: String,
     pub lt_synonyms: String,

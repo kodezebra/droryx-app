@@ -67,34 +67,41 @@ impl LaboratoryService {
         Ok(total)
     }
 
+    /// Resolve panel components (must exist, be active, and not
+    /// themselves be panels — no nesting in v1).
+    fn resolve_panel_components(conn: &Connection, component_ids: &[Uuid]) -> Result<Vec<LabTest>> {
+        let mut components: Vec<LabTest> = Vec::new();
+        for id in component_ids {
+            if components.iter().any(|c| c.id == *id) {
+                continue;
+            }
+            let comp = lab_repo::require_test(conn, *id)?;
+            if !comp.is_active {
+                return Err(AppError::validation(format!(
+                    "component test {} is inactive",
+                    comp.display_name
+                )));
+            }
+            if comp.is_panel {
+                return Err(AppError::validation(
+                    "panel components cannot themselves be panels",
+                ));
+            }
+            components.push(comp);
+        }
+        Ok(components)
+    }
+
     pub fn create_test(&self, input: LabTestInput, actor: &str) -> Result<LabTestDetail> {
         let cleaned = validate_lab_test(&input)?;
         let is_panel = cleaned.value_type.as_deref() == Some(VALUE_PANEL);
         let mut db = self.db.lock().expect("db lock poisoned");
         let tx = db.transaction()?;
-        // Resolve panel components first (must exist, be active,
-        // and not themselves be panels — no nesting in v1).
-        let mut components: Vec<LabTest> = Vec::new();
-        if is_panel {
-            for id in &cleaned.component_ids {
-                if components.iter().any(|c| c.id == *id) {
-                    continue;
-                }
-                let comp = lab_repo::require_test(&tx, *id)?;
-                if !comp.is_active {
-                    return Err(AppError::validation(format!(
-                        "component test {} is inactive",
-                        comp.display_name
-                    )));
-                }
-                if comp.is_panel {
-                    return Err(AppError::validation(
-                        "panel components cannot themselves be panels",
-                    ));
-                }
-                components.push(comp);
-            }
-        }
+        let components = if is_panel {
+            Self::resolve_panel_components(&tx, &cleaned.component_ids)?
+        } else {
+            Vec::new()
+        };
         let code = local_code_for(&tx, &cleaned.display_name, 2)?;
         let test = LabTest {
             id: Uuid::new_v4(),
@@ -143,6 +150,74 @@ impl LaboratoryService {
             Some(code),
         )?;
         let detail = lab_repo::get_test_detail(&tx, test.id)?
+            .ok_or_else(|| AppError::not_found("lab test not found"))?;
+        tx.commit()?;
+        Ok(detail)
+    }
+
+    /// Edit a catalogue test (seeded or custom): price, ranges,
+    /// names, components, etc. Local code, seeded flag, and
+    /// created_at are preserved; existing order/invoice snapshots
+    /// are untouched — new values apply to future orders.
+    pub fn update_test(&self, id: Uuid, input: LabTestInput, actor: &str) -> Result<LabTestDetail> {
+        let cleaned = validate_lab_test(&input)?;
+        let is_panel = cleaned.value_type.as_deref() == Some(VALUE_PANEL);
+        let mut db = self.db.lock().expect("db lock poisoned");
+        let tx = db.transaction()?;
+        let existing = lab_repo::require_test(&tx, id)?;
+        let components = if is_panel {
+            Self::resolve_panel_components(&tx, &cleaned.component_ids)?
+        } else {
+            Vec::new()
+        };
+        let updated = LabTest {
+            id: existing.id,
+            local_code: existing.local_code.clone(),
+            display_name: cleaned.display_name.clone(),
+            synonyms: cleaned.synonyms.clone(),
+            category: cleaned
+                .category
+                .clone()
+                .unwrap_or_else(|| "Other".to_string()),
+            specimen_type: cleaned
+                .specimen_type
+                .clone()
+                .unwrap_or_else(|| "Blood".to_string()),
+            tube_type: cleaned.tube_type.clone(),
+            loinc_code: cleaned.loinc_code.clone(),
+            value_type: cleaned
+                .value_type
+                .clone()
+                .unwrap_or_else(|| VALUE_NUMERIC.to_string()),
+            unit: cleaned.unit.clone(),
+            ref_low: cleaned.ref_low,
+            ref_high: cleaned.ref_high,
+            ref_text: cleaned.ref_text.clone(),
+            critical_low: cleaned.critical_low,
+            critical_high: cleaned.critical_high,
+            allowed_values: cleaned.allowed_values.clone(),
+            normal_values: cleaned.normal_values.clone(),
+            plain_explanation: cleaned.plain_explanation.clone(),
+            price_ugx: cleaned.price_ugx,
+            is_panel,
+            is_active: existing.is_active,
+            is_seeded: existing.is_seeded,
+            created_at: existing.created_at,
+        };
+        lab_repo::update_test(&tx, &updated)?;
+        lab_repo::delete_panel_items(&tx, id)?;
+        if is_panel {
+            lab_repo::insert_panel_items(&tx, id, &components)?;
+        }
+        support::audit(
+            &tx,
+            actor,
+            "LAB_TEST_UPDATED",
+            "lab_test",
+            &id.to_string(),
+            Some(existing.local_code.clone()),
+        )?;
+        let detail = lab_repo::get_test_detail(&tx, id)?
             .ok_or_else(|| AppError::not_found("lab test not found"))?;
         tx.commit()?;
         Ok(detail)

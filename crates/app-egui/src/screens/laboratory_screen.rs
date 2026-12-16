@@ -75,11 +75,9 @@ impl NotesApp {
                 });
             }
             LaboratoryTab::Catalogue => {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    crate::components::page(ui, 860.0, |ui| {
-                        self.catalogue_view(ui);
-                    });
-                });
+                // Catalogue manages its own panes/scroll (side-by-side
+                // list + form on wide windows, stacked when narrow).
+                self.catalogue_view(ui);
             }
             LaboratoryTab::PatientResults => {
                 egui::ScrollArea::vertical().show(ui, |ui| {

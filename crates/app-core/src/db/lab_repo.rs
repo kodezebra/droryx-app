@@ -87,6 +87,52 @@ pub fn insert_test(conn: &Connection, test: &LabTest) -> Result<()> {
     }
 }
 
+/// Update mutable catalogue fields; identity columns (local code,
+/// seeded flag, created_at) are preserved by the caller/service.
+pub fn update_test(conn: &Connection, test: &LabTest) -> Result<()> {
+    let allowed = serde_json::to_string(&test.allowed_values).unwrap_or_else(|_| "[]".into());
+    let normal = serde_json::to_string(&test.normal_values).unwrap_or_else(|_| "[]".into());
+    conn.execute(
+        "UPDATE lab_tests SET display_name = ?2, synonyms = ?3, category = ?4, \
+         specimen_type = ?5, tube_type = ?6, loinc_code = ?7, value_type = ?8, unit = ?9, \
+         ref_low = ?10, ref_high = ?11, ref_text = ?12, critical_low = ?13, \
+         critical_high = ?14, allowed_values = ?15, normal_values = ?16, \
+         plain_explanation = ?17, price_ugx = ?18, is_panel = ?19, is_active = ?20 \
+         WHERE id = ?1",
+        params![
+            test.id.to_string(),
+            test.display_name,
+            test.synonyms,
+            test.category,
+            test.specimen_type,
+            test.tube_type,
+            test.loinc_code,
+            test.value_type,
+            test.unit,
+            test.ref_low,
+            test.ref_high,
+            test.ref_text,
+            test.critical_low,
+            test.critical_high,
+            allowed,
+            normal,
+            test.plain_explanation,
+            test.price_ugx,
+            if test.is_panel { 1 } else { 0 },
+            if test.is_active { 1 } else { 0 }
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn delete_panel_items(conn: &Connection, panel_test_id: Uuid) -> Result<()> {
+    conn.execute(
+        "DELETE FROM lab_panel_items WHERE panel_test_id = ?1",
+        params![panel_test_id.to_string()],
+    )?;
+    Ok(())
+}
+
 pub fn get_test(conn: &Connection, id: Uuid) -> Result<Option<LabTest>> {
     Ok(conn
         .query_row(

@@ -169,11 +169,17 @@ impl NotesApp {
                         egui::Frame::new()
                             .inner_margin(egui::Margin::same(SPACING.md as i8))
                             .show(ui, |ui| {
-                                if let Some(view) = &selected {
-                                    action = self.lab_order_detail(ui, view);
-                                } else {
-                                    empty_hint(ui, "Select an order to enter results.");
-                                }
+                                // Detail (samples + one row per test +
+                                // verify) is taller than the window for
+                                // multi-test orders: it must scroll, like
+                                // the narrow layout already does.
+                                egui::ScrollArea::vertical().show(ui, |ui| {
+                                    if let Some(view) = &selected {
+                                        action = self.lab_order_detail(ui, view);
+                                    } else {
+                                        empty_hint(ui, "Select an order to enter results.");
+                                    }
+                                });
                             });
                     });
                 });

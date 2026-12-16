@@ -13,7 +13,7 @@ const VITALS_COLUMNS: &str = "id, encounter_id, recorded_by, temperature, \
 const NOTE_COLUMNS: &str = "id, encounter_id, author_id, subjective, objective, assessment, \
     plan, status, created_at, updated_at, signed_at";
 const DIAGNOSIS_COLUMNS: &str =
-    "id, encounter_id, icd10_code, description, diagnosis_type, created_by, created_at";
+    "id, encounter_id, icd10_code, description, diagnosis_type, created_by, created_at, catalogue_id";
 
 fn parse_uuid(text: String) -> Uuid {
     Uuid::parse_str(&text).unwrap_or_default()
@@ -71,9 +71,20 @@ fn row_to_diagnosis(row: &rusqlite::Row<'_>) -> rusqlite::Result<Diagnosis> {
     Ok(Diagnosis {
         id: parse_uuid(row.get(0)?),
         encounter_id: parse_uuid(row.get(1)?),
-        icd10_code: row.get(2)?,
+        // Legacy NOT NULL column: '' means "no code known".
+        icd10_code: {
+            let code = row.get::<_, String>(2)?;
+            if code.trim().is_empty() {
+                None
+            } else {
+                Some(code)
+            }
+        },
         description: row.get(3)?,
         diagnosis_type: row.get(4)?,
+        catalogue_id: row
+            .get::<_, Option<String>>(7)?
+            .and_then(|s| Uuid::parse_str(&s).ok()),
         created_by: row.get(5)?,
         created_at: parse_time(row.get(6)?),
     })
@@ -255,15 +266,18 @@ pub fn has_signed_note(conn: &Connection, encounter_id: Uuid) -> Result<bool> {
 
 pub fn insert_diagnosis(conn: &Connection, diagnosis: &Diagnosis) -> Result<()> {
     conn.execute(
-        &format!("INSERT INTO diagnoses ({DIAGNOSIS_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"),
+        &format!(
+            "INSERT INTO diagnoses ({DIAGNOSIS_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
+        ),
         params![
             diagnosis.id.to_string(),
             diagnosis.encounter_id.to_string(),
-            diagnosis.icd10_code,
+            diagnosis.icd10_code.as_deref().unwrap_or(""),
             diagnosis.description,
             diagnosis.diagnosis_type,
             diagnosis.created_by,
-            diagnosis.created_at.to_rfc3339()
+            diagnosis.created_at.to_rfc3339(),
+            diagnosis.catalogue_id.map(|id| id.to_string()),
         ],
     )?;
     Ok(())

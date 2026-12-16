@@ -69,6 +69,7 @@ unused `notes` table; it is no longer created or read).
 | 0005 | `medicines`, `stock_batches`, `stock_movements`, `prescriptions`, `prescription_items`, `dispensing_records`, `dispensing_items` |
 | 0006 | `invoices`, `invoice_items`, `payments` |
 | 0007 | `audit_logs` + indexes |
+| 0014 | `diagnosis_catalogue` (seeded WHO ICD-10 ~727 rows + clinic-added, code optional); `diagnoses.catalogue_id` link column (uncoded diagnoses store `''` in the legacy code column, surfaced as `None`) |
 
 Rules: foreign keys on; WAL + busy timeout (already set); dispensing
 and receiving stock update batch quantities **and** write stock

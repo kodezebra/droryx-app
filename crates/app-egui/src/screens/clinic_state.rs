@@ -6,6 +6,7 @@ use app_core::domain::billing::{Invoice, InvoiceDetail};
 use app_core::domain::clinical::{
     Appointment, DashboardSummary, Encounter, EncounterDetail, QueueEntryView,
 };
+use app_core::domain::diagnosis_catalog::DiagnosisCatalogueEntry;
 use app_core::domain::laboratory::{LabOrderView, LabResult, LabTest};
 use app_core::domain::patients::Patient;
 use app_core::domain::payroll::{PayrollItem, PayrollPreview, PayrollRun};
@@ -124,11 +125,16 @@ pub struct ClinicUi {
     pub n_assessment: String,
     pub n_plan: String,
 
-    // Diagnosis form.
+    // Diagnosis form + cached catalogue (loaded once; searched
+    // client-side while consulting).
+    pub diagnosis_catalogue: Vec<DiagnosisCatalogueEntry>,
     pub d_query: String,
     pub d_code: String,
     pub d_description: String,
     pub d_primary: bool,
+    pub d_catalogue_id: Option<Uuid>,
+    pub d_category: String,
+    pub d_save_catalogue: bool,
 
     // Prescription form.
     pub rx_search: String,

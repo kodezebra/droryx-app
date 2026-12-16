@@ -93,7 +93,7 @@ fn area_for_path(path: &str) -> Option<&'static str> {
     Some(match segment {
         "patients" => "patients",
         "appointments" | "queue" => "queue",
-        "encounters" | "clinical-notes" => "consultation",
+        "encounters" | "clinical-notes" | "diagnoses" => "consultation",
         "medicines" | "prescriptions" | "stock-batches" => "pharmacy",
         "lab-tests" | "lab-orders" => "laboratory",
         "invoices" => "billing",
@@ -198,6 +198,10 @@ mod tests {
         );
         assert_eq!(area_for_path("/api/v1/payroll/runs"), Some("payroll"));
         assert_eq!(area_for_path("/api/v1/users"), Some("users"));
+        assert_eq!(
+            area_for_path("/api/v1/diagnoses/catalogue"),
+            Some("consultation")
+        );
         assert_eq!(area_for_path("/api/v1/dashboard"), None);
         assert_eq!(area_for_path("/api/v1/auth/change-credential"), None);
     }

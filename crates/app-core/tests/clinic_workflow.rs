@@ -9,6 +9,7 @@ use app_core::domain::clinical::{
     ClinicalNote, ClinicalNoteInput, DashboardSummary, Diagnosis, DiagnosisInput, Encounter,
     QueueEntry, QueueInput, Vitals, VitalsInput, QUEUE_COMPLETED,
 };
+use app_core::domain::diagnosis_catalog::{DiagnosisCatalogueEntry, DiagnosisCatalogueInput};
 use app_core::domain::numbering::valid_patient_number;
 use app_core::domain::patients::{Patient, PatientInput};
 use app_core::domain::pharmacy::{
@@ -226,15 +227,72 @@ async fn full_clinic_workflow_over_http() {
         .post_json(
             &format!("/api/v1/encounters/{}/diagnoses", encounter.id),
             &DiagnosisInput {
-                icd10_code: "j06.9".into(),
+                icd10_code: Some("j06.9".into()),
                 description: "Acute upper respiratory infection".into(),
-                diagnosis_type: None,
+                ..Default::default()
             },
             None,
         )
         .await
         .unwrap();
-    assert_eq!(diagnosis.icd10_code, "J06.9");
+    assert_eq!(diagnosis.icd10_code.as_deref(), Some("J06.9"));
+
+    // Diagnosis catalogue: seeded search finds everyday terms, a
+    // code-less diagnosis can be saved on the visit AND into the
+    // reusable catalogue, and empty descriptions are rejected.
+    let hits: Vec<DiagnosisCatalogueEntry> = client
+        .get_json_query("/api/v1/diagnoses/catalogue", &[("q", "high bp")])
+        .await
+        .unwrap();
+    assert_eq!(
+        hits.first().and_then(|h| h.icd10_code.as_deref()),
+        Some("I10"),
+        "high bp must surface I10 first: {hits:?}"
+    );
+    let uncoded: Diagnosis = client
+        .post_json(
+            &format!("/api/v1/encounters/{}/diagnoses", encounter.id),
+            &DiagnosisInput {
+                description: "Atypical fungal nail change, code to confirm".into(),
+                diagnosis_type: Some("SECONDARY".into()),
+                save_to_catalogue: true,
+                category: Some("Skin".into()),
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(uncoded.icd10_code, None);
+    let custom_id = uncoded.catalogue_id.expect("saved to catalogue");
+    let found_custom: Vec<DiagnosisCatalogueEntry> = client
+        .get_json_query("/api/v1/diagnoses/catalogue", &[("q", "atypical fungal")])
+        .await
+        .unwrap();
+    assert!(found_custom
+        .iter()
+        .any(|e| e.id == custom_id && !e.is_seeded));
+    let again: DiagnosisCatalogueEntry = client
+        .post_json(
+            "/api/v1/diagnoses/catalogue",
+            &DiagnosisCatalogueInput {
+                description: "Atypical fungal nail change, code to confirm".into(),
+                category: "Skin".into(),
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(again.id, custom_id, "duplicate custom entry must be reused");
+    let empty: Result<Diagnosis, _> = client
+        .post_json(
+            &format!("/api/v1/encounters/{}/diagnoses", encounter.id),
+            &DiagnosisInput::default(),
+            None,
+        )
+        .await;
+    assert!(empty.is_err(), "empty diagnosis must be rejected");
     let signed: ClinicalNote = client
         .post_json::<_, ()>(
             &format!("/api/v1/clinical-notes/{}/sign", note.id),

@@ -1,9 +1,9 @@
 use crate::app::NotesApp;
 use crate::components::status::status_badge;
-use crate::components::{chip_toggle, field, form_grid_2};
+use crate::components::{chip_toggle, combo_field, field, form_grid_2};
 use crate::screens::clinical_catalog::{
-    append_line, has_csv_term, search_icd10, toggle_csv_term, ASSESSMENT_CHIPS, EXAM_CHIPS,
-    ONSET_CHIPS, PLAN_CHIPS, SYMPTOMS,
+    append_line, diagnosis_label, has_csv_term, search_diagnosis_entries, toggle_csv_term,
+    ASSESSMENT_CHIPS, EXAM_CHIPS, ONSET_CHIPS, PLAN_CHIPS, SYMPTOMS,
 };
 use crate::screens::vitals_screen::compute_bmi;
 use app_core::domain::clinical::{ClinicalNoteInput, DiagnosisInput};
@@ -153,7 +153,10 @@ impl NotesApp {
                                 let summary = detail
                                     .diagnoses
                                     .iter()
-                                    .map(|d| format!("{} — {}", d.icd10_code, d.description))
+                                    .map(|d| match &d.icd10_code {
+                                        Some(code) => format!("{code} — {}", d.description),
+                                        None => format!("{} (no code)", d.description),
+                                    })
                                     .collect::<Vec<_>>()
                                     .join("; ");
                                 append_line(&mut self.clinic.n_assessment, &summary);
@@ -263,10 +266,27 @@ impl NotesApp {
             ui.label(shared_ui::components::semibold("Diagnoses (ICD-10)"));
             ui.add_space(6.0);
             for diagnosis in &detail.diagnoses {
-                ui.label(format!(
-                    "{} — {} ({})",
-                    diagnosis.icd10_code, diagnosis.description, diagnosis.diagnosis_type
-                ));
+                let catalogue_note = diagnosis
+                    .catalogue_id
+                    .and_then(|id| self.clinic.diagnosis_catalogue.iter().find(|e| e.id == id))
+                    .map(|e| {
+                        if e.is_seeded {
+                            format!(" · {}", e.category)
+                        } else {
+                            format!(" · {} · custom", e.category)
+                        }
+                    })
+                    .unwrap_or_default();
+                match &diagnosis.icd10_code {
+                    Some(code) => ui.label(format!(
+                        "{code} — {} ({}){catalogue_note}",
+                        diagnosis.description, diagnosis.diagnosis_type
+                    )),
+                    None => ui.label(format!(
+                        "{} (no ICD-10 code) ({}){catalogue_note}",
+                        diagnosis.description, diagnosis.diagnosis_type
+                    )),
+                };
                 ui.add_space(2.0);
             }
             if detail.diagnoses.is_empty() {
@@ -274,23 +294,38 @@ impl NotesApp {
             }
             if !closed {
                 ui.add_space(10.0);
+                combo_field(
+                    ui,
+                    "Category (filters the search; needed to save a new catalogue entry)",
+                    &mut self.clinic.d_category,
+                    &app_core::domain::diagnosis_catalog::DIAGNOSIS_CATEGORIES,
+                    "diag_category",
+                );
+                ui.add_space(6.0);
                 field(
                     ui,
                     "Search diagnosis (type everyday term or code)",
                     &mut self.clinic.d_query,
-                    "e.g. malaria, high bp, sore throat, uti…",
+                    "e.g. malaria, high bp, sugar, tooth pain, uti…",
                     false,
                 );
-                let hits = search_icd10(&self.clinic.d_query);
+                let hits = search_diagnosis_entries(
+                    &self.clinic.diagnosis_catalogue,
+                    &self.clinic.d_query,
+                    &self.clinic.d_category,
+                );
                 if !hits.is_empty() {
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
-                        for (code, title) in hits {
-                            let active = self.clinic.d_code.eq_ignore_ascii_case(code);
-                            let label = format!("{code} · {title}");
+                        for entry in hits {
+                            let active = self.clinic.d_catalogue_id == Some(entry.id);
+                            let label = diagnosis_label(&entry);
                             if chip_toggle(ui, &label, active) {
-                                self.clinic.d_code = code.to_string();
-                                self.clinic.d_description = title.to_string();
+                                self.clinic.d_catalogue_id = Some(entry.id);
+                                self.clinic.d_code = entry.icd10_code.clone().unwrap_or_default();
+                                self.clinic.d_description = entry.description.clone();
+                                self.clinic.d_category = entry.category.clone();
+                                self.clinic.d_save_catalogue = false;
                             }
                         }
                     });
@@ -298,16 +333,18 @@ impl NotesApp {
                 ui.add_space(4.0);
                 shared_ui::components::caption(
                     ui,
-                    "Pick a match above to fill the code automatically, or type a custom ICD-10 code below.",
+                    "Pick a match above, or type a diagnosis yourself. The ICD-10 code is optional — a diagnosis can be saved by description alone.",
                 );
                 ui.add_space(6.0);
+                let prev_code = self.clinic.d_code.clone();
+                let prev_description = self.clinic.d_description.clone();
                 form_grid_2(ui, |cols| {
                     field(
                         &mut cols[0],
-                        "ICD-10 code",
+                        "ICD-10 code (optional)",
                         &mut self.clinic.d_code,
-                        "e.g. J06.9",
-                        true,
+                        "e.g. J06.9 — leave blank if not known",
+                        false,
                     );
                     field(
                         &mut cols[1],
@@ -317,14 +354,42 @@ impl NotesApp {
                         true,
                     );
                 });
-                ui.add_space(10.0);
+                // Typing over a picked catalogue entry detaches it:
+                // the host then stores exactly what was typed.
+                if self.clinic.d_code != prev_code || self.clinic.d_description != prev_description
+                {
+                    self.clinic.d_catalogue_id = None;
+                }
+                let can_add_catalogue = self
+                    .current_user
+                    .as_ref()
+                    .is_some_and(|u| matches!(u.role.as_str(), "CLINICIAN" | "ADMIN"));
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.clinic.d_primary, "Primary diagnosis");
+                    if self.clinic.d_catalogue_id.is_none() && can_add_catalogue {
+                        ui.checkbox(
+                            &mut self.clinic.d_save_catalogue,
+                            "Save to diagnosis catalogue for future use",
+                        );
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if shared_ui::components::secondary_button(ui, "Add diagnosis").clicked() {
                             self.add_diagnosis();
                         }
                     });
+                });
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.clinic.d_primary, "Primary diagnosis");
+                    if (self.clinic.d_catalogue_id.is_some()
+                        || !self.clinic.d_code.is_empty()
+                        || !self.clinic.d_description.is_empty())
+                        && shared_ui::components::quiet_compact(ui, "Clear").clicked()
+                    {
+                        self.clinic.d_code.clear();
+                        self.clinic.d_description.clear();
+                        self.clinic.d_catalogue_id = None;
+                        self.clinic.d_save_catalogue = false;
+                    }
                 });
             }
         });
@@ -336,9 +401,12 @@ impl NotesApp {
         else {
             return;
         };
+        let save_to_catalogue =
+            self.clinic.d_save_catalogue && self.clinic.d_catalogue_id.is_none();
+        let code = self.clinic.d_code.trim().to_string();
         let input = DiagnosisInput {
-            icd10_code: self.clinic.d_code.clone(),
-            description: self.clinic.d_description.clone(),
+            icd10_code: if code.is_empty() { None } else { Some(code) },
+            description: self.clinic.d_description.trim().to_string(),
             diagnosis_type: Some(
                 if self.clinic.d_primary {
                     "PRIMARY"
@@ -347,13 +415,41 @@ impl NotesApp {
                 }
                 .to_string(),
             ),
+            catalogue_id: self.clinic.d_catalogue_id,
+            save_to_catalogue,
+            category: if self.clinic.d_category.is_empty() {
+                None
+            } else {
+                Some(self.clinic.d_category.clone())
+            },
+            subcategory: None,
         };
+        if input.description.is_empty() {
+            self.status = "Add diagnosis failed: description is required.".into();
+            return;
+        }
+        if save_to_catalogue && input.category.is_none() {
+            self.status =
+                "Add diagnosis failed: choose a category above to save a catalogue entry.".into();
+            return;
+        }
         match adapter.add_diagnosis(&self.rt, encounter_id, input) {
             Ok(_) => {
                 self.clinic.d_code.clear();
                 self.clinic.d_description.clear();
-                self.status = "Diagnosis added.".into();
+                self.clinic.d_catalogue_id = None;
+                self.clinic.d_save_catalogue = false;
+                self.status = if save_to_catalogue {
+                    "Diagnosis added and saved to the catalogue.".into()
+                } else {
+                    "Diagnosis added.".into()
+                };
                 self.reload_encounter();
+                if save_to_catalogue {
+                    if let Ok(entries) = adapter.list_diagnosis_catalogue(&self.rt) {
+                        self.clinic.diagnosis_catalogue = entries;
+                    }
+                }
             }
             Err(message) => self.status = format!("Add diagnosis failed: {message}"),
         }

@@ -97,7 +97,7 @@ jobs:
             foreach ($i in 1..20) {
               if ($proc.HasExited) { break }
               $raw = & curl.exe -s --noproxy "*" http://127.0.0.1:18788/api/v1/health
-              if ($LASTEXITCODE -eq 0 -and $raw -match "com\.example\.notes") {
+              if ($LASTEXITCODE -eq 0 -and $raw -match "com\.droryx\.app") {
                 $health = $raw; $healthy = $true; break
               }
               Write-Host "health attempt $i failed (curl exit=$LASTEXITCODE): $raw"

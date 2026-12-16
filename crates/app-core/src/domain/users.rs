@@ -50,7 +50,8 @@ pub fn role_hint(role: &str) -> String {
                 .to_string()
         }
         "RECEPTION" => {
-            "Front desk: register patients and manage appointments/queue. PIN login.".to_string()
+            "Front desk: patients, appointments/queue and billing — take payments. PIN login."
+                .to_string()
         }
         "CLINICIAN" => {
             "Doctor/dentist/surgeon: patients, consultation and laboratory orders. PIN login."
@@ -114,7 +115,7 @@ pub fn role_can(role: &str, area: &str) -> bool {
         return true;
     }
     match role {
-        "RECEPTION" => matches!(area, "patients" | "queue"),
+        "RECEPTION" => matches!(area, "patients" | "queue" | "billing"),
         "CLINICIAN" => matches!(area, "patients" | "consultation" | "laboratory"),
         "NURSE" => matches!(area, "queue" | "consultation"),
         "PHARMACY" => matches!(area, "patients" | "pharmacy"),
@@ -241,7 +242,11 @@ mod tests {
             assert!(role_can("ADMIN", area), "admin {area}");
         }
         assert!(role_can("RECEPTION", "queue"));
-        assert!(!role_can("RECEPTION", "billing"));
+        // Front desk often takes payments; company accounts and
+        // payroll stay with Billing/Admin respectively.
+        assert!(role_can("RECEPTION", "billing"));
+        assert!(!role_can("RECEPTION", "accounts"));
+        assert!(!role_can("RECEPTION", "payroll"));
         assert!(role_can("CLINICIAN", "consultation"));
         assert!(!role_can("CLINICIAN", "pharmacy"));
         assert!(role_can("PHARMACY", "pharmacy"));

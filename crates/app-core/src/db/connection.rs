@@ -31,7 +31,10 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("migrations/0007_audit.sql"))?;
     conn.execute_batch(include_str!("migrations/0008_accounts_and_discounts.sql"))?;
     conn.execute_batch(include_str!("migrations/0009_laboratory.sql"))?;
+    conn.execute_batch(include_str!("migrations/0010_lab_quick_comments.sql"))?;
+    add_column_if_missing(conn, "lab_tests", "quick_comments")?;
     crate::db::lab_seed::seed_catalogue(conn)?;
+    crate::db::lab_seed::backfill_quick_comments(conn)?;
     // Columns on pre-existing tables (0008): ALTER is not idempotent,
     // so add each only when PRAGMA shows it missing. Table/column
     // names here are compile-time constants, never user input.

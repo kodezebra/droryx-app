@@ -2,26 +2,13 @@ use crate::app::NotesApp;
 use crate::components::status::status_badge;
 use crate::components::{chip_toggle, field, form_grid_2};
 use crate::screens::clinical_catalog::{
-    has_csv_term, search_icd10, toggle_csv_term, ASSESSMENT_CHIPS, EXAM_CHIPS, ONSET_CHIPS,
-    PLAN_CHIPS, SYMPTOMS,
+    append_line, has_csv_term, search_icd10, toggle_csv_term, ASSESSMENT_CHIPS, EXAM_CHIPS,
+    ONSET_CHIPS, PLAN_CHIPS, SYMPTOMS,
 };
 use crate::screens::vitals_screen::compute_bmi;
 use app_core::domain::clinical::{ClinicalNoteInput, DiagnosisInput};
 use shared_ui::tokens::SPACING;
 use uuid::Uuid;
-
-fn append_line(target: &mut String, text: &str) {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return;
-    }
-    if target.trim().is_empty() {
-        *target = trimmed.to_string();
-    } else if !target.contains(trimmed) {
-        target.push('\n');
-        target.push_str(trimmed);
-    }
-}
 
 fn soap_field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
     ui.vertical(|ui| {

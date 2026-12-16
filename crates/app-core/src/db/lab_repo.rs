@@ -7,7 +7,7 @@ use uuid::Uuid;
 const TEST_COLUMNS: &str = "id, local_code, display_name, synonyms, category, specimen_type, \
     tube_type, loinc_code, value_type, unit, ref_low, ref_high, ref_text, critical_low, \
     critical_high, allowed_values, normal_values, plain_explanation, price_ugx, is_panel, \
-    is_active, is_seeded, created_at";
+    is_active, is_seeded, created_at, quick_comments";
 const ORDER_COLUMNS: &str = "id, order_number, patient_id, encounter_id, ordered_by, reason, \
     priority, status, comment, critical_notified_to, critical_notified_at, verified_by, \
     verified_at, charged_at, created_at";
@@ -57,14 +57,16 @@ fn row_to_test(row: &rusqlite::Row<'_>) -> rusqlite::Result<LabTest> {
         is_active: row.get::<_, i64>(20)? != 0,
         is_seeded: row.get::<_, i64>(21)? != 0,
         created_at: parse_time(row.get(22)?),
+        quick_comments: parse_values(row.get(23)?),
     })
 }
 
 pub fn insert_test(conn: &Connection, test: &LabTest) -> Result<()> {
     let allowed = serde_json::to_string(&test.allowed_values).unwrap_or_else(|_| "[]".into());
     let normal = serde_json::to_string(&test.normal_values).unwrap_or_else(|_| "[]".into());
+    let quick = serde_json::to_string(&test.quick_comments).unwrap_or_else(|_| "[]".into());
     match conn.execute(
-        &format!("INSERT INTO lab_tests ({TEST_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)"),
+        &format!("INSERT INTO lab_tests ({TEST_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)"),
         params![
             test.id.to_string(), test.local_code, test.display_name, test.synonyms,
             test.category, test.specimen_type, test.tube_type, test.loinc_code,
@@ -74,7 +76,7 @@ pub fn insert_test(conn: &Connection, test: &LabTest) -> Result<()> {
             if test.is_panel { 1 } else { 0 },
             if test.is_active { 1 } else { 0 },
             if test.is_seeded { 1 } else { 0 },
-            test.created_at.to_rfc3339()
+            test.created_at.to_rfc3339(), quick
         ],
     ) {
         Ok(_) => Ok(()),
@@ -92,12 +94,14 @@ pub fn insert_test(conn: &Connection, test: &LabTest) -> Result<()> {
 pub fn update_test(conn: &Connection, test: &LabTest) -> Result<()> {
     let allowed = serde_json::to_string(&test.allowed_values).unwrap_or_else(|_| "[]".into());
     let normal = serde_json::to_string(&test.normal_values).unwrap_or_else(|_| "[]".into());
+    let quick = serde_json::to_string(&test.quick_comments).unwrap_or_else(|_| "[]".into());
     conn.execute(
         "UPDATE lab_tests SET display_name = ?2, synonyms = ?3, category = ?4, \
          specimen_type = ?5, tube_type = ?6, loinc_code = ?7, value_type = ?8, unit = ?9, \
          ref_low = ?10, ref_high = ?11, ref_text = ?12, critical_low = ?13, \
          critical_high = ?14, allowed_values = ?15, normal_values = ?16, \
-         plain_explanation = ?17, price_ugx = ?18, is_panel = ?19, is_active = ?20 \
+         plain_explanation = ?17, price_ugx = ?18, is_panel = ?19, is_active = ?20, \
+         quick_comments = ?21 \
          WHERE id = ?1",
         params![
             test.id.to_string(),
@@ -119,7 +123,8 @@ pub fn update_test(conn: &Connection, test: &LabTest) -> Result<()> {
             test.plain_explanation,
             test.price_ugx,
             if test.is_panel { 1 } else { 0 },
-            if test.is_active { 1 } else { 0 }
+            if test.is_active { 1 } else { 0 },
+            quick
         ],
     )?;
     Ok(())

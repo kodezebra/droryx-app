@@ -58,6 +58,13 @@ First tag will be cut when the product is ready.
   wide windows): clicking any test — including seeded ones such as
   GTT — loads it into the form to edit price/ranges/values via
   `PUT /lab-tests/{id}`; local codes and order snapshots are preserved.
+- Quick-comment pills, smart per test: each test can carry its own
+  phrases (seeded for malaria/CBC/urinalysis/cultures/HIV etc., editable
+  in the catalogue form, migration 0010). TEXT result rows offer that
+  test's pills; the verify report comment offers generic phrases plus
+  flagged tests' pills and context suggestions (critical phoned/read
+  back, rejected sample) — insertions only on click, never automatic.
+  Order-reason and amendment-reason pills mirror the assessment form.
 
 ### Notes
 

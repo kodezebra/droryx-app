@@ -261,6 +261,136 @@ pub const SEED_TESTS: &[SeedTest] = &[
     text("LAB-OTHER", "Other / Write-in Test", "Additional Tests", "Other", "Other", "write-in;other test;additional test", "",),
 ];
 
+/// Per-test quick-comment pills (Tier 1): inserted on click, never
+/// auto-appended. Keyed by local code; tests not listed have none
+/// until staff add their own in the catalogue form.
+pub const SEED_QUICK_COMMENTS: &[(&str, &[&str])] = &[
+    (
+        "LAB-MALARIA",
+        &[
+            "Parasites seen — correlate with fever history.",
+            "No parasites seen on thick film.",
+            "Parasite density reported; severe malaria cannot be excluded clinically.",
+        ],
+    ),
+    (
+        "LAB-HB",
+        &[
+            "Sample haemolysed — interpret with caution.",
+            "Repeat sample advised if clinical concern persists.",
+        ],
+    ),
+    (
+        "LAB-CBC",
+        &[
+            "Sample haemolysed — interpret with caution.",
+            "Results reviewed against previous values.",
+        ],
+    ),
+    (
+        "LAB-RBS",
+        &[
+            "Fasting status not confirmed.",
+            "Result confirmed on repeat testing.",
+        ],
+    ),
+    (
+        "LAB-FBS",
+        &[
+            "Fasting status not confirmed.",
+            "Result confirmed on repeat testing.",
+        ],
+    ),
+    (
+        "LAB-PPBS",
+        &[
+            "Timing of meal not confirmed.",
+            "Result confirmed on repeat testing.",
+        ],
+    ),
+    (
+        "LAB-PREG",
+        &[
+            "Weak positive — repeat with first morning urine.",
+            "Result is for urine hCG only; correlate clinically.",
+        ],
+    ),
+    (
+        "LAB-HIV-ELISA",
+        &[
+            "Reactive result needs confirmatory testing per national algorithm.",
+            "Non-reactive — window period cannot be excluded.",
+        ],
+    ),
+    (
+        "LAB-HIV-SCR",
+        &["Positive screening needs confirmatory testing per national algorithm."],
+    ),
+    (
+        "LAB-RPR",
+        &["Reactive — correlate clinically and confirm as advised."],
+    ),
+    (
+        "LAB-WIDAL",
+        &["Slide agglutination only — correlate clinically before treatment."],
+    ),
+    (
+        "LAB-UR-PROT",
+        &["Possible contamination — repeat with clean-catch sample advised."],
+    ),
+    (
+        "LAB-URMICRO",
+        &[
+            "No organisms seen.",
+            "Mixed growth — contamination suspected, repeat advised.",
+            "Significant growth reported; correlate clinically.",
+        ],
+    ),
+    (
+        "LAB-STOOLMIC",
+        &[
+            "No ova or parasites seen.",
+            "Fat globules / undigested food noted.",
+        ],
+    ),
+    (
+        "LAB-STOOLCS",
+        &[
+            "No enteric pathogens isolated.",
+            "Mixed growth — contamination suspected, repeat advised.",
+        ],
+    ),
+    (
+        "LAB-SPUTZN",
+        &[
+            "No acid-fast bacilli seen.",
+            "AFB seen — graded by lab protocol.",
+        ],
+    ),
+    (
+        "LAB-BCULT",
+        &[
+            "No growth after incubation.",
+            "Organism identified — see result text.",
+        ],
+    ),
+    (
+        "LAB-SWABC",
+        &[
+            "Mixed growth — correlate clinically.",
+            "No significant growth.",
+        ],
+    ),
+    (
+        "LAB-K",
+        &[
+            "Result confirmed on repeat testing.",
+            "Haemolysis can falsely raise potassium — repeat if suspected.",
+        ],
+    ),
+    ("LAB-CREA", &["Results reviewed against previous values."]),
+];
+
 /// (panel code, component codes in entry order). EXPKA expands the
 /// form's "Lipid Profile, RFT, LFT, Uric Acid" flatly (no nested
 /// panels); RFT = creatinine + urea + electrolytes.

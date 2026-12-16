@@ -3,7 +3,7 @@
 //! startup, every upgraded database) exact no-ops.
 
 use crate::db::lab_repo;
-use crate::domain::lab_catalog::{SEED_PANELS, SEED_TESTS};
+use crate::domain::lab_catalog::{SEED_PANELS, SEED_QUICK_COMMENTS, SEED_TESTS};
 use crate::domain::laboratory::LabTest;
 use crate::error::Result;
 use chrono::Utc;
@@ -49,6 +49,11 @@ pub fn seed_catalogue(conn: &Connection) -> Result<()> {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string),
+            quick_comments: SEED_QUICK_COMMENTS
+                .iter()
+                .find(|(code, _)| *code == seed.code)
+                .map(|(_, phrases)| phrases.iter().map(|s| s.to_string()).collect())
+                .unwrap_or_default(),
             price_ugx: 0,
             is_panel: seed.value_type == "PANEL",
             is_active: true,
@@ -68,6 +73,21 @@ pub fn seed_catalogue(conn: &Connection) -> Result<()> {
             }
         }
         lab_repo::insert_panel_items(conn, panel.id, &components)?;
+    }
+    Ok(())
+}
+
+/// Upgraded databases already hold seeded rows inserted before
+/// quick comments existed: fill only still-empty ones (staff edits
+/// that set phrases are never overwritten).
+pub fn backfill_quick_comments(conn: &Connection) -> Result<()> {
+    for (code, phrases) in SEED_QUICK_COMMENTS {
+        let json = serde_json::to_string(&phrases).unwrap_or_else(|_| "[]".into());
+        conn.execute(
+            "UPDATE lab_tests SET quick_comments = ?2 WHERE local_code = ?1 \
+             AND is_seeded = 1 AND (quick_comments IS NULL OR quick_comments IN ('', '[]'))",
+            rusqlite::params![code, json],
+        )?;
     }
     Ok(())
 }

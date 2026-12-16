@@ -54,6 +54,7 @@ impl NotesApp {
             );
             ui.add_space(6.0);
             Self::lab_priority_picker(ui, &mut self.clinic.lab_c_priority);
+            Self::lab_reason_pills(ui, &mut self.clinic.lab_c_reason);
             field(
                 ui,
                 "Reason (optional)",

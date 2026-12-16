@@ -2,8 +2,11 @@ use crate::app::NotesApp;
 use crate::components::status::status_badge;
 use crate::components::{anomaly_pill, chip_toggle, empty_hint, field, section_card};
 use crate::screens::clinic_state::LaboratoryTab;
+use crate::screens::clinical_catalog::{
+    append_line, append_phrase, toggle_phrase, LAB_AMEND_REASON_CHIPS, LAB_COMMENT_CHIPS,
+};
 use app_core::domain::laboratory::{
-    LabOrderView, LabResult, LabTest, ORDER_COMPLETED, RESULT_VERIFIED,
+    LabOrderView, LabResult, LabTest, FLAG_NORMAL, ORDER_COMPLETED, RESULT_VERIFIED,
 };
 use shared_ui::tokens::SPACING;
 use uuid::Uuid;
@@ -382,6 +385,18 @@ impl NotesApp {
                                 "Corrected result",
                                 true,
                             );
+                            ui.horizontal_wrapped(|ui| {
+                                for phrase in LAB_AMEND_REASON_CHIPS {
+                                    let active = self
+                                        .clinic
+                                        .lab_amend_reason
+                                        .split(';')
+                                        .any(|s| s.trim().eq_ignore_ascii_case(phrase));
+                                    if chip_toggle(ui, phrase, active) {
+                                        toggle_phrase(&mut self.clinic.lab_amend_reason, phrase);
+                                    }
+                                }
+                            });
                             field(
                                 ui,
                                 "Reason for amendment",
@@ -419,6 +434,26 @@ impl NotesApp {
                         });
                     }
                     _ => {
+                        // Per-test quick comments (TEXT results):
+                        // this test definition's own pills.
+                        if test.value_type == "TEXT" && !test.quick_comments.is_empty() {
+                            let current = self
+                                .clinic
+                                .lab_result_inputs
+                                .get(&test.id)
+                                .cloned()
+                                .unwrap_or_default();
+                            ui.horizontal_wrapped(|ui| {
+                                for phrase in &test.quick_comments {
+                                    let active = current.contains(phrase.as_str());
+                                    if chip_toggle(ui, phrase, active) {
+                                        let mut next = current.clone();
+                                        append_phrase(&mut next, phrase);
+                                        self.clinic.lab_result_inputs.insert(test.id, next);
+                                    }
+                                }
+                            });
+                        }
                         let hint = if test.value_type == "TEXT" {
                             "Write the result…"
                         } else {
@@ -449,6 +484,47 @@ impl NotesApp {
                     );
                     ui.add_space(6.0);
                 }
+                // Quick comments: generic report phrases, this
+                // order's flagged tests' own phrases, and
+                // context suggestions (critical / rejected sample).
+                // Suggestions only insert on click — never auto-added.
+                let mut pills: Vec<String> =
+                    LAB_COMMENT_CHIPS.iter().map(|s| s.to_string()).collect();
+                for test in &view.tests {
+                    let flagged = view.results.iter().any(|r| {
+                        r.component_test_id == test.id
+                            && !r.flag.is_empty()
+                            && r.flag != FLAG_NORMAL
+                    });
+                    if flagged {
+                        for phrase in &test.quick_comments {
+                            if pills.len() < 12
+                                && !pills.iter().any(|p| p.eq_ignore_ascii_case(phrase))
+                            {
+                                pills.push(phrase.clone());
+                            }
+                        }
+                    }
+                }
+                if has_critical_preliminary {
+                    pills.push("Critical value phoned and read back.".to_string());
+                }
+                if view
+                    .samples
+                    .iter()
+                    .any(|s| s.condition == "REJECTED" || s.status == "REJECTED")
+                {
+                    pills.push("Sample rejected — repeat sample requested.".to_string());
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for phrase in &pills {
+                        let active = self.clinic.lab_verify_comment.contains(phrase.as_str());
+                        if chip_toggle(ui, phrase, active) {
+                            append_line(&mut self.clinic.lab_verify_comment, phrase);
+                        }
+                    }
+                });
+                ui.add_space(4.0);
                 field(
                     ui,
                     "Report comment (optional)",

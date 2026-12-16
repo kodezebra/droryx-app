@@ -231,6 +231,7 @@ impl NotesApp {
         self.clinic.lt_price.clear();
         self.clinic.lt_loinc.clear();
         self.clinic.lt_explanation.clear();
+        self.clinic.lt_quick_comments.clear();
         self.clinic.lt_allowed.clear();
         self.clinic.lt_normal.clear();
         self.clinic.lt_panel_ids.clear();
@@ -265,6 +266,7 @@ impl NotesApp {
                 self.clinic.lt_price = test.price_ugx.to_string();
                 self.clinic.lt_loinc = test.loinc_code.clone().unwrap_or_default();
                 self.clinic.lt_explanation = test.plain_explanation.clone().unwrap_or_default();
+                self.clinic.lt_quick_comments = test.quick_comments.join("; ");
                 self.clinic.lt_allowed = test.allowed_values.join(", ");
                 self.clinic.lt_normal = test.normal_values.join(", ");
                 self.clinic.lt_panel_ids = detail.components.iter().map(|c| c.id).collect();
@@ -311,6 +313,14 @@ impl NotesApp {
                 Vec::new()
             },
             plain_explanation: opt(&self.clinic.lt_explanation.clone()),
+            quick_comments: self
+                .clinic
+                .lt_quick_comments
+                .split(';')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect(),
             price_ugx: parse_opt_i64(&self.clinic.lt_price.clone()).unwrap_or(0),
             component_ids: if is_panel {
                 self.clinic.lt_panel_ids.clone()

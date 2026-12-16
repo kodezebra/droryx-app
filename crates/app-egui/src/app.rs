@@ -118,6 +118,9 @@ pub struct NotesApp {
     /// Set by the Settings screen; applied (palette install + zoom) at the
     /// top of the next frame, the only place visuals may change.
     pub(crate) theme_dirty: bool,
+    /// Product fonts installed on the first frame (Stride pattern:
+    /// reading fonts before the first run panics).
+    pub(crate) fonts_applied: bool,
 }
 
 impl NotesApp {
@@ -244,6 +247,7 @@ impl NotesApp {
             sidebar_open: true,
             theme,
             theme_dirty: false,
+            fonts_applied: false,
         };
         // A known role must be fully started before the window opens,
         // so bind/startup failures get a dialog instead of a flash-close.
@@ -422,11 +426,18 @@ impl eframe::App for NotesApp {
                 .send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_action = Some(ConfirmAction::CloseWindow);
         }
+        if !self.fonts_applied {
+            crate::theme::install_fonts(ui.ctx());
+            self.fonts_applied = true;
+        }
         self.tick_background();
         self.poll_connect_outcome();
         self.poll_firewall();
         if self.theme_dirty {
             crate::theme::apply(ui.ctx(), self.settings.zoom(), self.theme);
+            // Palette install resets fonts to the kit stack; re-lead
+            // with the product typeface (Stride pattern).
+            crate::theme::install_fonts(ui.ctx());
             self.theme_dirty = false;
         }
         if self.showcase {

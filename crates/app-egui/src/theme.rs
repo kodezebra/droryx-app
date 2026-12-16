@@ -111,20 +111,22 @@ pub fn step_zoom(current: f32, up: bool) -> f32 {
 
 /// Install the product palette for `theme` and apply the desktop zoom.
 /// Re-called on every appearance change, because a palette install resets
-/// fonts/visuals — zoom and the product typeface are re-applied here for
-/// the same reason (Stride pattern: shared install resets fonts to the
-/// kit stack, then the product re-leads with its own face).
+/// fonts/visuals — zoom is re-applied here for the same reason. The
+/// product typeface is NOT installed here: `apply` also runs at window
+/// creation, before the first `run()`, where reading current fonts
+/// panics. Call [`install_fonts`] from the first frame instead, and
+/// again after every in-frame `apply` (Stride pattern).
 pub fn apply(ctx: &egui::Context, zoom: f32, theme: shared_ui::theme::Theme) {
     let (palette, dark) = palette_for(theme);
     shared_ui::theme::install(ctx, palette, dark);
-    install_fonts(ctx);
     ctx.set_zoom_factor(snap_zoom(zoom));
 }
 
 /// Lead every family with Plus Jakarta Sans (bundled in `fonts/`):
 /// Regular for proportional text, Medium/SemiBold for the named
 /// `medium`/`semibold` families the kit's emphasis helpers use.
-fn install_fonts(ctx: &egui::Context) {
+/// Must only be called inside a frame (first `run()` has happened).
+pub fn install_fonts(ctx: &egui::Context) {
     use std::sync::Arc;
     let mut fonts = ctx.fonts(|f| f.definitions().clone());
     fonts.font_data.insert(

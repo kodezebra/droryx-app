@@ -248,19 +248,39 @@ impl ClinicalNoteInput {
 pub struct Diagnosis {
     pub id: Uuid,
     pub encounter_id: Uuid,
-    pub icd10_code: String,
+    /// WHO ICD-10 code, or `None` when the clinician saved the
+    /// diagnosis without knowing/using a code (free text only).
+    pub icd10_code: Option<String>,
     pub description: String,
     pub diagnosis_type: String,
+    /// Catalogue entry this diagnosis was picked/created from, if any.
+    #[serde(default)]
+    pub catalogue_id: Option<Uuid>,
     pub created_by: Option<String>,
     pub created_at: DateTime<Utc>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct DiagnosisInput {
-    pub icd10_code: String,
+    /// Optional: omit when the code is not known. The description
+    /// is always required and is what gets stored either way.
+    #[serde(default)]
+    pub icd10_code: Option<String>,
     pub description: String,
     #[serde(default)]
     pub diagnosis_type: Option<String>,
+    /// Set when the clinician picked a catalogue entry; the host
+    /// snapshots that entry's code/description server-side.
+    #[serde(default)]
+    pub catalogue_id: Option<Uuid>,
+    /// Also save this (possibly uncoded) diagnosis to the reusable
+    /// catalogue so it is searchable next time. Requires `category`.
+    #[serde(default)]
+    pub save_to_catalogue: bool,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub subcategory: Option<String>,
 }
 
 pub const DIAGNOSIS_TYPES: [&str; 2] = ["PRIMARY", "SECONDARY"];

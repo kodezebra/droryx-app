@@ -1,6 +1,8 @@
 use crate::api::AppState;
 use crate::domain::clinical::*;
+use crate::domain::diagnosis_catalog::{DiagnosisCatalogueEntry, DiagnosisCatalogueInput};
 use crate::domain::users::CurrentUser;
+use crate::error::AppError;
 use crate::error::Result;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -64,6 +66,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/api/v1/encounters/{id}/diagnoses",
             axum::routing::post(add_diagnosis),
+        )
+        .route(
+            "/api/v1/diagnoses/catalogue",
+            get(list_diagnosis_catalogue).post(create_diagnosis_catalogue),
         )
         .route(
             "/api/v1/encounters/{id}/close",
@@ -323,6 +329,11 @@ async fn add_diagnosis(
     Path(id): Path<Uuid>,
     Json(input): Json<DiagnosisInput>,
 ) -> Result<(StatusCode, Json<Diagnosis>)> {
+    if input.save_to_catalogue && !matches!(user.role.as_str(), "CLINICIAN" | "ADMIN") {
+        return Err(AppError::forbidden(
+            "only clinicians and administrators can add diagnoses to the catalogue",
+        ));
+    }
     Ok((
         StatusCode::CREATED,
         Json(
@@ -330,6 +341,48 @@ async fn add_diagnosis(
                 .clinic
                 .clinical
                 .add_diagnosis(id, input, &user.user_id.to_string())?,
+        ),
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DiagnosisCatalogueQuery {
+    pub q: Option<String>,
+    pub category: Option<String>,
+    pub limit: Option<usize>,
+}
+
+async fn list_diagnosis_catalogue(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
+    Query(q): Query<DiagnosisCatalogueQuery>,
+) -> Result<Json<Vec<DiagnosisCatalogueEntry>>> {
+    Ok(Json(state.clinic.clinical.search_diagnosis_catalogue(
+        q.q.as_deref().unwrap_or(""),
+        q.category.as_deref(),
+        q.limit.unwrap_or(2000),
+    )?))
+}
+
+async fn create_diagnosis_catalogue(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
+    Json(input): Json<DiagnosisCatalogueInput>,
+) -> Result<(StatusCode, Json<DiagnosisCatalogueEntry>)> {
+    if !matches!(user.role.as_str(), "CLINICIAN" | "ADMIN") {
+        return Err(AppError::forbidden(
+            "only clinicians and administrators can add diagnoses to the catalogue",
+        ));
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(
+            state
+                .clinic
+                .clinical
+                .create_diagnosis_catalogue(input, &user.user_id.to_string())?,
         ),
     ))
 }

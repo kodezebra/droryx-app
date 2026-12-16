@@ -745,11 +745,23 @@ tell the Administrator — do not create a duplicate visit to hide it.
 In **Diagnoses (ICD-10)**:
 
 1. **"Search diagnosis (type everyday term or code)"** — type `malaria`,
-   `high bp`, `sore throat`, `uti`… and click the match to fill the code
-   and description automatically. Or type the **ICD-10 code** and
-   **Description** yourself.
-2. Tick **Primary diagnosis** for the main diagnosis; leave others secondary.
-3. Click **"Add diagnosis"**. The list shows PRIMARY/SECONDARY badges.
+   `high bp`, `sugar`, `tooth pain`, `uti`… and click the match to fill the code
+   and description automatically. The built-in catalogue covers ~700
+   diagnoses across 18 categories (heart, respiratory incl. URTI/LRTI/COPD,
+   skin incl. fungal, diabetes, STI, stomach/gut, psychiatric, dental,
+   HIV/TB/malaria, maternal, eye/ENT, nerves, joints, blood, children,
+   injuries, symptoms and selected cancers). Use the **Category** list to
+   narrow the search first if you like.
+2. **You do not need to know the code.** Type the **Description** yourself
+   and leave **ICD-10 code (optional)** blank — the diagnosis is saved by
+   description alone and shows as "(no ICD-10 code)". Editing a picked
+   catalogue match clears the link, so what you typed is what is saved.
+3. Tick **Save to diagnosis catalogue for future use** (clinicians and
+   administrators) to also add your typed diagnosis to the catalogue for
+   everyone — pick a **Category** first. Next time it appears in search,
+   marked "custom".
+4. Tick **Primary diagnosis** for the main diagnosis; leave others secondary.
+5. Click **"Add diagnosis"**. The list shows PRIMARY/SECONDARY badges.
 
 Add diagnoses **before** signing the note if possible, so
 **"Pull diagnoses"** works in the Assessment.

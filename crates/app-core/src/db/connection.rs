@@ -35,11 +35,14 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("migrations/0011_staff.sql"))?;
     conn.execute_batch(include_str!("migrations/0012_payroll.sql"))?;
     conn.execute_batch(include_str!("migrations/0013_users.sql"))?;
+    conn.execute_batch(include_str!("migrations/0014_diagnosis_catalogue.sql"))?;
+    add_catalogue_id_column_if_missing(conn)?;
     add_int_column_if_missing(conn, "staff", "monthly_gross_ugx")?;
     rename_column_if_present(conn, "staff", "department", "job_title")?;
     rename_column_if_present(conn, "payroll_items", "department", "job_title")?;
     add_column_if_missing(conn, "lab_tests", "quick_comments")?;
     crate::db::lab_seed::seed_catalogue(conn)?;
+    crate::db::diagnosis_seed::seed_catalogue(conn)?;
     crate::db::lab_seed::backfill_quick_comments(conn)?;
     // Columns on pre-existing tables (0008): ALTER is not idempotent,
     // so add each only when PRAGMA shows it missing. Table/column
@@ -90,6 +93,29 @@ fn rename_column_if_present(conn: &Connection, table: &str, old: &str, new: &str
             [],
         )?;
     }
+    Ok(())
+}
+
+/// Add `diagnoses.catalogue_id` (optional link to the diagnosis
+/// catalogue) unless present. Uncoded diagnoses keep
+/// `icd10_code = ''` in the legacy NOT NULL column and surface as
+/// `None` in the domain/API layer — no table rebuild on live DBs.
+fn add_catalogue_id_column_if_missing(conn: &Connection) -> Result<()> {
+    let mut stmt = conn.prepare("PRAGMA table_info(diagnoses)")?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<std::result::Result<_, _>>()?;
+    if !names.iter().any(|n| n == "catalogue_id") {
+        conn.execute(
+            "ALTER TABLE diagnoses ADD COLUMN catalogue_id TEXT \
+             REFERENCES diagnosis_catalogue (id)",
+            [],
+        )?;
+    }
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_diagnoses_catalogue \
+         ON diagnoses (catalogue_id);",
+    )?;
     Ok(())
 }
 

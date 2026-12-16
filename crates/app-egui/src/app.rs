@@ -363,6 +363,18 @@ impl NotesApp {
                 error.get_or_insert(message);
             }
         }
+        if self
+            .current_user
+            .as_ref()
+            .is_some_and(|u| app_core::domain::users::role_can(&u.role, "consultation"))
+        {
+            match adapter.list_diagnosis_catalogue(&self.rt) {
+                Ok(entries) => self.clinic.diagnosis_catalogue = entries,
+                Err(message) => {
+                    error.get_or_insert(message);
+                }
+            }
+        }
         match adapter.list_lab_orders(&self.rt, Some("PENDING")) {
             Ok(orders) => self.clinic.lab_orders = orders,
             Err(message) => {

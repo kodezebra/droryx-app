@@ -99,77 +99,12 @@ pub const PLAN_CHIPS: &[&str] = &[
     "Referral advised for specialist evaluation.",
 ];
 
-/// `(code, title, everyday keywords)` for common primary-care diagnoses.
-pub const COMMON_ICD10: &[(&str, &str, &str)] = &[
-    (
-        "B50.9",
-        "Plasmodium falciparum malaria, unspecified",
-        "malaria fever",
-    ),
-    ("B54", "Unspecified malaria", "malaria fever chills"),
-    (
-        "J06.9",
-        "Acute upper respiratory infection",
-        "uri cold flu cough sore throat",
-    ),
-    (
-        "J03.9",
-        "Acute tonsillitis, unspecified",
-        "tonsils sore throat swallow",
-    ),
-    (
-        "J18.9",
-        "Pneumonia, unspecified",
-        "chest infection cough fever",
-    ),
-    ("J45.9", "Asthma, unspecified", "wheeze shortness of breath"),
-    (
-        "I10",
-        "Essential (primary) hypertension",
-        "high bp blood pressure htn",
-    ),
-    (
-        "E11.9",
-        "Type 2 diabetes mellitus without complications",
-        "diabetes sugar dm",
-    ),
-    (
-        "N39.0",
-        "Urinary tract infection, site not specified",
-        "uti dysuria urine burning",
-    ),
-    (
-        "K29.7",
-        "Gastritis, unspecified",
-        "stomach ulcer acid reflux epigastric",
-    ),
-    (
-        "A09",
-        "Infectious gastroenteritis and colitis",
-        "diarrhoea diarrhea vomiting",
-    ),
-    ("A01.0", "Typhoid fever", "typhoid enteric fever"),
-    (
-        "D64.9",
-        "Anaemia, unspecified",
-        "anemia low hb pale fatigue",
-    ),
-    ("G43.9", "Migraine, unspecified", "headache migraine"),
-    ("R51", "Headache", "headache pain head"),
-    ("M54.5", "Low back pain", "backache lumbar pain"),
-    ("H10.9", "Conjunctivitis, unspecified", "red eye pink eye"),
-    (
-        "L08.9",
-        "Local infection of skin and subcutaneous tissue",
-        "skin infection boil abscess",
-    ),
-    (
-        "L20.9",
-        "Atopic dermatitis, unspecified",
-        "eczema rash itch",
-    ),
-    ("R50.9", "Fever, unspecified", "fever pyrexia"),
-];
+// Diagnoses no longer live here: the seeded catalogue is DB-backed
+// in `app_core::domain::diagnosis_catalog` (~727 WHO ICD-10 rows,
+// loaded into `ClinicUi::diagnosis_catalogue`) and searched with
+// `search_diagnosis_entries` below. Clinicians can also save a
+// code-less diagnosis straight onto the visit (and optionally into
+// that catalogue) from the consultation screen.
 
 /// One draft common-medicine suggestion (identity fields only — no dosing
 /// instructions). Rows are proposals for clinician review against the
@@ -589,22 +524,40 @@ pub fn dose_prefill(current: &str, strength: Option<&str>) -> String {
     current.to_string()
 }
 
-/// Return up to 6 ICD-10 matches matching code, title, or everyday keyword.
-pub fn search_icd10(query: &str) -> Vec<(&'static str, &'static str)> {
-    let q = query.trim().to_lowercase();
-    if q.is_empty() {
-        return Vec::new();
-    }
-    COMMON_ICD10
+/// Search the loaded diagnosis catalogue: up to 8 best matches for
+/// the query (empty query = COMMON entries first), optionally
+/// restricted to one category. Ranking is
+/// `app_core::domain::diagnosis_catalog::search_score` — exact code
+/// first, specific diagnoses before "unspecified" fallbacks.
+pub fn search_diagnosis_entries(
+    entries: &[app_core::domain::diagnosis_catalog::DiagnosisCatalogueEntry],
+    query: &str,
+    category: &str,
+) -> Vec<app_core::domain::diagnosis_catalog::DiagnosisCatalogueEntry> {
+    use app_core::domain::diagnosis_catalog::search_score;
+    let mut scored: Vec<(
+        i64,
+        &app_core::domain::diagnosis_catalog::DiagnosisCatalogueEntry,
+    )> = entries
         .iter()
-        .filter(|(code, title, keywords)| {
-            code.to_lowercase().contains(&q)
-                || title.to_lowercase().contains(&q)
-                || keywords.to_lowercase().contains(&q)
-        })
-        .take(6)
-        .map(|(code, title, _)| (*code, *title))
-        .collect()
+        .filter(|e| category.is_empty() || e.category == category)
+        .filter_map(|e| search_score(e, query).map(|s| (s, e)))
+        .collect();
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.description.cmp(&b.1.description))
+    });
+    scored.into_iter().take(8).map(|(_, e)| e.clone()).collect()
+}
+
+/// One-line chip label for a catalogue entry.
+pub fn diagnosis_label(
+    entry: &app_core::domain::diagnosis_catalog::DiagnosisCatalogueEntry,
+) -> String {
+    match &entry.icd10_code {
+        Some(code) => format!("{code} · {} ({})", entry.description, entry.category),
+        None => format!("{} ({})", entry.description, entry.category),
+    }
 }
 
 /// Append a phrase as its own line (assessment/lab-comment style):
@@ -714,13 +667,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn icd10_search_matches_everyday_terms() {
-        let hits = search_icd10("high bp");
-        assert!(hits.iter().any(|(code, _)| *code == "I10"));
-        assert!(search_icd10("malaria")
+    fn catalogue_search_matches_everyday_terms() {
+        use app_core::domain::diagnosis_catalog::DiagnosisCatalogueEntry;
+        let entry = |code: &str, desc: &str, tier: &str, keys: &str| DiagnosisCatalogueEntry {
+            id: uuid::Uuid::nil(),
+            icd10_code: Some(code.into()),
+            description: desc.into(),
+            category: "Cardiovascular".into(),
+            subcategory: None,
+            keywords: keys.into(),
+            tier: tier.into(),
+            is_seeded: true,
+            is_active: true,
+            created_by: None,
+            created_at: chrono::Utc::now(),
+        };
+        let entries = vec![
+            entry(
+                "I10",
+                "Essential hypertension",
+                "COMMON",
+                "high bp blood pressure",
+            ),
+            entry("B50.9", "Falciparum malaria", "SPECIFIC", "malaria fever"),
+        ];
+        let hits = search_diagnosis_entries(&entries, "high bp", "");
+        assert_eq!(
+            hits.first().and_then(|h| h.icd10_code.as_deref()),
+            Some("I10")
+        );
+        assert!(search_diagnosis_entries(&entries, "malaria", "")
             .iter()
-            .any(|(code, _)| *code == "B50.9"));
-        assert!(search_icd10("").is_empty());
+            .any(|h| h.icd10_code.as_deref() == Some("B50.9")));
+        assert!(search_diagnosis_entries(&entries, "", "Skin").is_empty());
+        assert_eq!(
+            diagnosis_label(&entries[0]),
+            "I10 · Essential hypertension (Cardiovascular)"
+        );
     }
 
     #[test]

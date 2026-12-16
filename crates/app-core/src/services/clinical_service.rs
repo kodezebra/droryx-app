@@ -2,8 +2,15 @@
 //! diagnoses, encounter detail/close, and the daily dashboard counts.
 //! Status rules are enforced here on the host.
 
-use crate::db::{lab_repo, patients_repo, prescriptions_repo, queue_repo, support, visits_repo};
+use crate::db::{
+    diagnosis_catalog_repo, lab_repo, patients_repo, prescriptions_repo, queue_repo, support,
+    visits_repo,
+};
 use crate::domain::clinical::*;
+use crate::domain::diagnosis_catalog::{
+    normalize_code, normalize_description, search_score, DiagnosisCatalogueEntry,
+    DiagnosisCatalogueInput, DIAGNOSIS_CATEGORIES, TIERS, TIER_SPECIFIC,
+};
 use crate::error::{AppError, Result};
 use chrono::Utc;
 use rusqlite::Connection;
@@ -13,6 +20,16 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct ClinicalService {
     db: Arc<Mutex<Connection>>,
+}
+
+/// A validated + normalised catalogue-create payload.
+struct CleanedCatalogue {
+    code: Option<String>,
+    description: String,
+    category: String,
+    subcategory: Option<String>,
+    keywords: String,
+    tier: String,
 }
 
 impl ClinicalService {
@@ -178,21 +195,180 @@ impl ClinicalService {
         visits_repo::require_note(&db, note_id)
     }
 
+    /// Validate + normalise a catalogue-create request. Shared by
+    /// the standalone catalogue endpoint and by "save this
+    /// diagnosis to the catalogue" on an encounter.
+    fn clean_catalogue_input(input: &DiagnosisCatalogueInput) -> Result<CleanedCatalogue> {
+        let code = match normalize_code(input.icd10_code.as_deref()) {
+            Some(Ok(c)) => Some(c),
+            Some(Err(e)) => return Err(AppError::validation(e)),
+            None => None,
+        };
+        let description = normalize_description(&input.description);
+        if description.is_empty() || description.chars().count() > 200 {
+            return Err(AppError::validation(
+                "diagnosis description is required (max 200 characters)",
+            ));
+        }
+        let category = DIAGNOSIS_CATEGORIES
+            .iter()
+            .find(|c| c.eq_ignore_ascii_case(input.category.trim()))
+            .map(|c| c.to_string())
+            .ok_or_else(|| {
+                AppError::validation(format!(
+                    "unknown diagnosis category '{}'",
+                    input.category.trim()
+                ))
+            })?;
+        let subcategory = input
+            .subcategory
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        if subcategory
+            .as_deref()
+            .is_some_and(|s| s.chars().count() > 80)
+        {
+            return Err(AppError::validation("subcategory is too long"));
+        }
+        let keywords = input
+            .keywords
+            .as_deref()
+            .map(|k| k.trim().to_lowercase())
+            .filter(|k| !k.is_empty())
+            .unwrap_or_else(|| description.to_lowercase());
+        if keywords.chars().count() > 500 {
+            return Err(AppError::validation("keywords are too long"));
+        }
+        let tier = match input.tier.as_deref().map(str::trim) {
+            None | Some("") => TIER_SPECIFIC.to_string(),
+            Some(t) => {
+                let upper = t.to_uppercase();
+                if TIERS.contains(&upper.as_str()) {
+                    upper
+                } else {
+                    return Err(AppError::validation(format!("unknown tier '{t}'")));
+                }
+            }
+        };
+        Ok(CleanedCatalogue {
+            code,
+            description,
+            category,
+            subcategory,
+            keywords,
+            tier,
+        })
+    }
+
+    /// Return the existing active entry for this code (or for the
+    /// same normalised description in the same category), or insert
+    /// a new clinic-added entry. Runs inside the caller's
+    /// transaction when given one.
+    fn create_or_reuse_catalogue(
+        conn: &Connection,
+        cleaned: CleanedCatalogue,
+        actor: &str,
+    ) -> Result<DiagnosisCatalogueEntry> {
+        let CleanedCatalogue {
+            code,
+            description,
+            category,
+            subcategory,
+            keywords,
+            tier,
+        } = cleaned;
+        if let Some(code) = &code {
+            if let Some(existing) = diagnosis_catalog_repo::get_by_code(conn, code)? {
+                return Ok(existing);
+            }
+        }
+        let wanted = description.to_lowercase();
+        for existing in diagnosis_catalog_repo::list_active(conn, Some(&category))? {
+            if normalize_description(&existing.description).to_lowercase() == wanted {
+                return Ok(existing);
+            }
+        }
+        let entry = DiagnosisCatalogueEntry {
+            id: Uuid::new_v4(),
+            icd10_code: code.clone(),
+            description,
+            category,
+            subcategory,
+            keywords,
+            tier,
+            is_seeded: false,
+            is_active: true,
+            created_by: Some(actor.to_string()),
+            created_at: Utc::now(),
+        };
+        diagnosis_catalog_repo::insert_entry(conn, &entry)?;
+        support::audit(
+            conn,
+            actor,
+            "DIAGNOSIS_CATALOGUE_CREATED",
+            "diagnosis_catalogue",
+            &entry.id.to_string(),
+            Some(code.unwrap_or_else(|| "UNCODED".to_string())),
+        )?;
+        Ok(entry)
+    }
+
+    pub fn list_diagnosis_catalogue(&self) -> Result<Vec<DiagnosisCatalogueEntry>> {
+        let db = self.db.lock().expect("db lock poisoned");
+        diagnosis_catalog_repo::list_active(&db, None)
+    }
+
+    pub fn search_diagnosis_catalogue(
+        &self,
+        query: &str,
+        category: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<DiagnosisCatalogueEntry>> {
+        let db = self.db.lock().expect("db lock poisoned");
+        let mut scored: Vec<(i64, DiagnosisCatalogueEntry)> =
+            diagnosis_catalog_repo::list_active(&db, category)?
+                .into_iter()
+                .filter_map(|e| search_score(&e, query).map(|s| (s, e)))
+                .collect();
+        scored.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| a.1.description.cmp(&b.1.description))
+        });
+        scored.truncate(limit.clamp(1, 2000));
+        Ok(scored.into_iter().map(|(_, e)| e).collect())
+    }
+
+    pub fn create_diagnosis_catalogue(
+        &self,
+        input: DiagnosisCatalogueInput,
+        actor: &str,
+    ) -> Result<DiagnosisCatalogueEntry> {
+        let cleaned = Self::clean_catalogue_input(&input)?;
+        let db = self.db.lock().expect("db lock poisoned");
+        Self::create_or_reuse_catalogue(&db, cleaned, actor)
+    }
+
     pub fn add_diagnosis(
         &self,
         encounter_id: Uuid,
         input: DiagnosisInput,
         actor: &str,
     ) -> Result<Diagnosis> {
-        let code = input.icd10_code.trim().to_uppercase();
-        if code.is_empty() || code.chars().count() > 20 {
-            return Err(AppError::validation(
-                "ICD-10 code is required (max 20 chars)",
-            ));
-        }
-        let description = input.description.trim().to_string();
+        let code = match normalize_code(input.icd10_code.as_deref()) {
+            Some(Ok(c)) => Some(c),
+            Some(Err(e)) => return Err(AppError::validation(e)),
+            None => None,
+        };
+        let description = normalize_description(&input.description);
         if description.is_empty() {
             return Err(AppError::validation("diagnosis description is required"));
+        }
+        if description.chars().count() > 500 {
+            return Err(AppError::validation(
+                "diagnosis description is too long (max 500 characters)",
+            ));
         }
         let dtype = input
             .diagnosis_type
@@ -205,26 +381,65 @@ impl ClinicalService {
                 "diagnosis type must be PRIMARY or SECONDARY",
             ));
         }
-        let db = self.db.lock().expect("db lock poisoned");
-        Self::require_open_encounter(&db, encounter_id)?;
+        // Catalogue-save payload, validated before any DB write.
+        let catalogue_save = if input.save_to_catalogue && input.catalogue_id.is_none() {
+            Some(Self::clean_catalogue_input(&DiagnosisCatalogueInput {
+                icd10_code: code.clone(),
+                description: description.clone(),
+                category: input.category.clone().unwrap_or_default(),
+                subcategory: input.subcategory.clone(),
+                keywords: None,
+                tier: None,
+            })?)
+        } else {
+            None
+        };
+        let mut db = self.db.lock().expect("db lock poisoned");
+        let tx = db.transaction()?;
+        Self::require_open_encounter(&tx, encounter_id)?;
+        let entry = if let Some(catalogue_id) = input.catalogue_id {
+            let entry = diagnosis_catalog_repo::require_by_id(&tx, catalogue_id)?;
+            if !entry.is_active {
+                return Err(AppError::validation("that catalogue diagnosis is inactive"));
+            }
+            if let (Some(typed), Some(known)) = (&code, &entry.icd10_code) {
+                if typed != known {
+                    return Err(AppError::validation(
+                        "ICD-10 code does not match the catalogue entry — \
+                         pick the catalogue entry or clear the code",
+                    ));
+                }
+            }
+            Some(entry)
+        } else if let Some(cleaned) = catalogue_save {
+            Some(Self::create_or_reuse_catalogue(&tx, cleaned, actor)?)
+        } else {
+            None
+        };
+        let (final_code, final_description, catalogue_id) = match &entry {
+            Some(e) => (e.icd10_code.clone(), e.description.clone(), Some(e.id)),
+            None => (code, description, None),
+        };
         let diagnosis = Diagnosis {
             id: Uuid::new_v4(),
             encounter_id,
-            icd10_code: code,
-            description,
+            icd10_code: final_code.clone(),
+            description: final_description,
             diagnosis_type: dtype,
+            catalogue_id,
             created_by: Some(actor.to_string()),
             created_at: Utc::now(),
         };
-        visits_repo::insert_diagnosis(&db, &diagnosis)?;
+        visits_repo::insert_diagnosis(&tx, &diagnosis)?;
         support::audit(
-            &db,
+            &tx,
             actor,
             "DIAGNOSIS_ADDED",
             "diagnosis",
             &diagnosis.id.to_string(),
-            Some(diagnosis.icd10_code.clone()),
+            Some(final_code.unwrap_or_else(|| "UNCODED".to_string())),
         )?;
+        tx.commit()?;
         Ok(diagnosis)
     }
 

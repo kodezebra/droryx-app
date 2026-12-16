@@ -12,7 +12,7 @@ Authoritative, offline-first sources to expand `droryx`'s clinical catalogs with
 
 ## Rollout Strategy
 1. **Phase 1 (done):** Lightweight static slices in `crates/app-egui/src/screens/clinical_catalog.rs` with professional EHR SmartPhrase copy for Subjective (symptoms + onset), Objective (exam), Assessment (framing), Plan (supportive care + safety-netting), and quick Rx dosing chips.
-2. **Phase 2 (next, when needed):** Curated `assets/catalog/*.csv` (top 150–300 primary-care ICD-10 + synonyms; top 100 UCG/EML medicines with drug-class tags), embedded via `include_str!` or loaded once into host SQLite (with FTS5 once lists exceed ~500 rows).
+2. **Phase 2 (done):** Diagnosis catalogue shipped DB-backed instead of CSV: ~727 curated WHO ICD-10 rows in `app-core/src/domain/diagnosis_catalog/` (18 categories incl. subcategories + everyday keywords + COMMON/SPECIFIC/RARE/FALLBACK ranking tiers), seeded into host SQLite by migration 0014 with stable code-derived IDs. Clinicians can save code-less diagnoses on a visit and optionally into the catalogue; frequent uncoded entries are candidates for promotion into the seed. Top ~100 UCG/EML medicines remain the static draft list in `clinical_catalog.rs`. FTS5 is unnecessary at this size (scored in-memory search over the loaded catalogue).
 3. **Phase 3 (optional):** NEWS2 combined adult early-warning score and LOINC-backed lab orders following the same `search -> inline chip` pattern.
 
 ## Safety & Governance

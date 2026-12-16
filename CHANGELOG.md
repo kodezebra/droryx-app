@@ -3,6 +3,20 @@
 All notable changes to this starter are documented here. Versions are plain
 semver tags on `main` (`AGENTS.md`); in `0.x`, patch = fixes, minor = features.
 
+## Unreleased
+
+### Added — diagnosis catalogue (branch `feat/diagnosis-catalogue`)
+
+- Seeded diagnosis catalogue (~727 WHO ICD-10 entries, 18 categories
+  with subcategories and everyday keywords, tiered search ranking so
+  specific diagnoses beat "unspecified" fallbacks) stored in the host
+  SQLite DB (migration 0014) instead of a hard-coded UI list of 20.
+- Code-optional diagnoses: a clinician can save a diagnosis by
+  description alone (no ICD-10 code known), pick a catalogue entry,
+  or type a code not in the catalogue. Tick "Save to diagnosis
+  catalogue" to also add the entry for future searches (Clinician/
+  Admin only, deduped, audit-logged).
+
 ## 0.0.1 — 2026-12-16
 
 Imported from the Rust Desktop Starter as a clean history at version `0.0.0`.

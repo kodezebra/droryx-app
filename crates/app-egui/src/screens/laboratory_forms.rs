@@ -214,9 +214,63 @@ impl NotesApp {
     // ---- Catalogue ---------------------------------------------------------
 
     pub(crate) fn catalogue_view(&mut self, ui: &mut egui::Ui) {
+        let mut clicked: Option<Uuid> = None;
         let mut save = false;
+        let mut cancel = false;
+        if crate::components::wide_enough(ui, crate::components::PANE_BREAKPOINT) {
+            let left_w = crate::components::pane_left_width(ui.available_width(), 520.0);
+            egui_extras::StripBuilder::new(ui)
+                .size(egui_extras::Size::exact(left_w))
+                .size(egui_extras::Size::remainder())
+                .cell_layout(egui::Layout::top_down(egui::Align::LEFT))
+                .horizontal(|mut strip| {
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
+                            .show(ui, |ui| {
+                                clicked = self.catalogue_list_card(ui, f32::INFINITY);
+                            });
+                    });
+                    strip.cell(|ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin::same(shared_ui::tokens::SPACING.md as i8))
+                            .show(ui, |ui| {
+                                egui::ScrollArea::vertical().show(ui, |ui| {
+                                    let (s, c) = self.catalogue_form_card(ui);
+                                    save = s;
+                                    cancel = c;
+                                });
+                            });
+                    });
+                });
+        } else {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                clicked = self.catalogue_list_card(ui, 220.0);
+                ui.add_space(12.0);
+                let (s, c) = self.catalogue_form_card(ui);
+                save = s;
+                cancel = c;
+            });
+        }
+        if let Some(id) = clicked {
+            self.load_lab_test_for_edit(id);
+        }
+        if cancel {
+            self.cancel_lab_test_edit();
+        }
+        if save {
+            self.save_lab_test();
+        }
+    }
+
+    /// Catalogue list card; returns the clicked test id (loaded
+    /// into the form for editing by the caller).
+    fn catalogue_list_card(&mut self, ui: &mut egui::Ui, max_height: f32) -> Option<Uuid> {
+        let mut clicked = None;
         section_card(ui, |ui| {
             ui.label(shared_ui::components::semibold("Test catalogue").size(17.0));
+            ui.add_space(4.0);
+            shared_ui::components::caption(ui, "Click a test to edit its price, values or ranges.");
             ui.add_space(6.0);
             field(
                 ui,
@@ -227,38 +281,63 @@ impl NotesApp {
             );
             let needle = self.clinic.lt_filter.trim().to_lowercase();
             let tests = self.clinic.lab_tests.clone();
+            let editing_id = self.clinic.lt_editing_id;
             egui::ScrollArea::vertical()
-                .max_height(220.0)
+                .max_height(max_height)
                 .show(ui, |ui| {
                     for test in tests.iter().filter(|t| lab_test_matches(t, &needle)) {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(egui::RichText::new(&test.display_name).strong());
-                            shared_ui::components::caption(
-                                ui,
-                                &format!(
-                                    "{} · {} · {}{} · {} UGX{}",
-                                    test.category,
-                                    test.specimen_type,
-                                    test.tube_type.as_deref().unwrap_or("—"),
-                                    test.unit
-                                        .as_ref()
-                                        .map(|u| format!(" · {u}"))
-                                        .unwrap_or_default(),
-                                    test.price_ugx,
-                                    if test.is_seeded { " · seeded" } else { "" }
-                                ),
-                            );
+                        ui.vertical(|ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                let label = egui::RichText::new(&test.display_name).strong();
+                                if ui
+                                    .selectable_label(editing_id == Some(test.id), label)
+                                    .clicked()
+                                {
+                                    clicked = Some(test.id);
+                                }
+                                shared_ui::components::caption(
+                                    ui,
+                                    &format!(
+                                        "{} · {} · {}{} · {} UGX{}",
+                                        test.category,
+                                        test.specimen_type,
+                                        test.tube_type.as_deref().unwrap_or("—"),
+                                        test.unit
+                                            .as_ref()
+                                            .map(|u| format!(" · {u}"))
+                                            .unwrap_or_default(),
+                                        test.price_ugx,
+                                        if test.is_seeded { " · seeded" } else { "" }
+                                    ),
+                                );
+                            });
                         });
                     }
                 });
         });
-        ui.add_space(12.0);
+        clicked
+    }
+
+    /// Create/edit form card; returns (save clicked, cancel clicked).
+    fn catalogue_form_card(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
+        let mut save = false;
+        let mut cancel = false;
         section_card(ui, |ui| {
-            ui.label(shared_ui::components::semibold("Create your own test").size(17.0));
+            let editing = self.clinic.lt_editing_id.is_some();
+            let title = if editing {
+                format!("Edit test: {}", self.clinic.lt_editing_label)
+            } else {
+                "Create your own test".to_string()
+            };
+            ui.label(shared_ui::components::semibold(title).size(17.0));
             ui.add_space(4.0);
             shared_ui::components::caption(
                 ui,
-                "Only the test name is required. Codes such as LOINC are optional and stay in Advanced.",
+                if editing {
+                    "Changes apply to future orders only. The local code and all history are preserved."
+                } else {
+                    "Only the test name is required. Codes such as LOINC are optional and stay in Advanced."
+                },
             );
             ui.add_space(8.0);
             field(
@@ -269,10 +348,17 @@ impl NotesApp {
                 true,
             );
             if !self.clinic.lt_name.trim().is_empty() {
-                let existing = self.clinic.lab_tests.iter().any(|t| {
-                    t.display_name
-                        .eq_ignore_ascii_case(self.clinic.lt_name.trim())
-                });
+                let editing_self = self.clinic.lt_editing_id.is_some()
+                    && self
+                        .clinic
+                        .lt_name
+                        .trim()
+                        .eq_ignore_ascii_case(&self.clinic.lt_editing_label);
+                let existing = !editing_self
+                    && self.clinic.lab_tests.iter().any(|t| {
+                        t.display_name
+                            .eq_ignore_ascii_case(self.clinic.lt_name.trim())
+                    });
                 if existing {
                     crate::components::anomaly_pill(
                         ui,
@@ -422,13 +508,21 @@ impl NotesApp {
             );
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if shared_ui::components::primary_button(ui, "Save test").clicked() {
+                let save_label = if self.clinic.lt_editing_id.is_some() {
+                    "Save changes"
+                } else {
+                    "Save test"
+                };
+                if shared_ui::components::primary_button(ui, save_label).clicked() {
                     save = true;
+                }
+                if self.clinic.lt_editing_id.is_some()
+                    && shared_ui::components::quiet_compact(ui, "Cancel edit").clicked()
+                {
+                    cancel = true;
                 }
             });
         });
-        if save {
-            self.create_lab_test();
-        }
+        (save, cancel)
     }
 }

@@ -22,6 +22,32 @@ impl ClinicAdapter {
         }
     }
 
+    pub fn get_lab_test(&self, rt: &Runtime, id: Uuid) -> Result<LabTestDetail, String> {
+        match self {
+            Self::Local(s) => s.laboratory.get_test(id).map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json(&format!("/api/v1/lab-tests/{id}")))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn update_lab_test(
+        &self,
+        rt: &Runtime,
+        id: Uuid,
+        input: LabTestInput,
+    ) -> Result<LabTestDetail, String> {
+        match self {
+            Self::Local(s) => s
+                .laboratory
+                .update_test(id, input, ACTOR)
+                .map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.put_json(&format!("/api/v1/lab-tests/{id}"), &input))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
     pub fn create_lab_test(
         &self,
         rt: &Runtime,

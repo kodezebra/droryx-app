@@ -54,6 +54,10 @@ First tag will be cut when the product is ready.
   pending-lab count on the dashboard. HTTP workflow test in
   `lab_workflow.rs`. Printed lab reports/labels remain with the
   general printing spike.
+- Catalogue tab is side-by-side (list left, create/edit form right on
+  wide windows): clicking any test — including seeded ones such as
+  GTT — loads it into the form to edit price/ranges/values via
+  `PUT /lab-tests/{id}`; local codes and order snapshots are preserved.
 
 ### Notes
 

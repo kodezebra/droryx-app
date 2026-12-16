@@ -442,3 +442,72 @@ async fn critical_result_requires_notification() {
 
     server.abort();
 }
+
+#[tokio::test]
+async fn editing_seeded_test_price_applies_to_new_orders() {
+    let (state, base, server) = start().await;
+    let client = pair(&base, &state, "Lab PC").await;
+
+    // GTT is seeded with price 0 and no LOINC requirement to edit.
+    let gtt = find_test(&client, "Glucose Tolerance Test (GTT)").await;
+    assert_eq!(gtt.local_code, "LAB-GTT");
+    assert_eq!(gtt.price_ugx, 0);
+    assert!(gtt.is_seeded);
+
+    // Blank-name updates are rejected.
+    let bad: Result<LabTestDetail, _> = client
+        .put_json(
+            &format!("/api/v1/lab-tests/{}", gtt.id),
+            &LabTestInput {
+                display_name: "  ".into(),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(bad.is_err());
+
+    let updated: LabTestDetail = client
+        .put_json(
+            &format!("/api/v1/lab-tests/{}", gtt.id),
+            &LabTestInput {
+                display_name: gtt.display_name.clone(),
+                category: Some(gtt.category.clone()),
+                specimen_type: Some(gtt.specimen_type.clone()),
+                tube_type: gtt.tube_type.clone(),
+                value_type: Some(gtt.value_type.clone()),
+                plain_explanation: gtt.plain_explanation.clone(),
+                price_ugx: 15000,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.test.id, gtt.id);
+    assert_eq!(updated.test.local_code, "LAB-GTT", "local code preserved");
+    assert!(updated.test.is_seeded, "seeded flag preserved");
+    assert_eq!(updated.test.price_ugx, 15000);
+
+    // A new order snapshots the edited price.
+    let (patient, encounter) = make_encounter(&client).await;
+    let order: LabOrder = client
+        .post_json(
+            "/api/v1/lab-orders",
+            &CreateLabOrderInput {
+                patient_id: patient.id,
+                encounter_id: Some(encounter.id),
+                test_ids: vec![gtt.id],
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let view: LabOrderView = client
+        .get_json(&format!("/api/v1/lab-orders/{}", order.id))
+        .await
+        .unwrap();
+    assert_eq!(view.items.len(), 1);
+    assert_eq!(view.items[0].price_snapshot, 15000);
+
+    server.abort();
+}

@@ -3,6 +3,7 @@
 //! payment → close. Exercises pairing, numbering, FEFO stock moves,
 //! idempotent payment/dispensing, and computed balances.
 
+use app_core::api::users::LoginInput;
 use app_core::domain::billing::{InvoiceDetail, Payment, PaymentInput, INV_PAID, INV_PARTIAL};
 use app_core::domain::clinical::{
     ClinicalNote, ClinicalNoteInput, DashboardSummary, Diagnosis, DiagnosisInput, Encounter,
@@ -14,6 +15,7 @@ use app_core::domain::pharmacy::{
     CreatePrescriptionInput, DispenseInput, DispenseResult, Medicine, MedicineInput, MedicineStock,
     Prescription, PrescriptionItemInput, ReceiveStockInput, StockBatch, RX_DISPENSED,
 };
+use app_core::domain::users::{AppUser, CreateUserInput, LoginResult};
 use app_core::host;
 use app_core::ProductConfig;
 use lan_net::{LanClient, NetError};
@@ -30,7 +32,15 @@ async fn full_clinic_workflow_over_http() {
     // Unpaired requests are denied; pairing unlocks the API.
     let anonymous = LanClient::new(base.clone()).unwrap();
     let probe = anonymous.get_json::<Vec<Patient>>("/api/v1/patients").await;
-    assert!(matches!(probe, Err(NetError::Unauthorized)), "{probe:?}");
+    // Unpaired: device auth rejects (401), or the session gate (403)
+    // responds first — either way the API stays closed.
+    assert!(
+        matches!(
+            probe,
+            Err(NetError::Unauthorized) | Err(NetError::Remote { status: 403, .. })
+        ),
+        "{probe:?}"
+    );
     let code = state.pairing.start().code;
     // NOTE: in-memory state shares one pairing service with the server.
     let pair = anonymous
@@ -38,6 +48,34 @@ async fn full_clinic_workflow_over_http() {
         .await
         .unwrap();
     let client = LanClient::new(base).unwrap().with_token(pair.token);
+
+    // First-run setup over HTTP: create the first administrator,
+    // log in, and carry the session on every later request.
+    let _: AppUser = client
+        .post_json(
+            "/api/v1/auth/bootstrap-admin",
+            &CreateUserInput {
+                staff_id: None,
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+                role: "ADMIN".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let login: LoginResult = client
+        .post_json(
+            "/api/v1/auth/login",
+            &LoginInput {
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let client = client.with_session_token(Some(login.token));
 
     // Pharmacy catalogue + stock received before the patient arrives.
     let medicine: Medicine = client

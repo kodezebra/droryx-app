@@ -43,7 +43,7 @@ fn preview_items(staff: &[StaffMember]) -> (Vec<PayrollPreviewItem>, PayrollPrev
         items.push(PayrollPreviewItem {
             staff_id: member.id,
             staff_name: member.full_name.clone(),
-            department: member.department.clone(),
+            job_title: member.job_title.clone(),
             status: member.status.clone(),
             payable,
             gross_ugx: pay.gross_ugx,
@@ -101,7 +101,7 @@ impl PayrollService {
                 payroll_run_id: run.id,
                 staff_id: item.staff_id,
                 staff_name: item.staff_name.clone(),
-                department: item.department.clone(),
+                job_title: item.job_title.clone(),
                 gross_ugx: item.gross_ugx,
                 paye_ugx: item.paye_ugx,
                 nssf_employee_ugx: item.nssf_employee_ugx,

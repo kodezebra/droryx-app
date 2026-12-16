@@ -1,9 +1,11 @@
 use crate::api::{idempotency_key, AppState};
 use crate::domain::pharmacy::*;
+use crate::domain::users::CurrentUser;
 use crate::error::Result;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
+use axum::Extension;
 use axum::{Json, Router};
 use lan_net::server::AuthedDevice;
 use serde::Deserialize;
@@ -35,7 +37,8 @@ pub fn routes() -> Router<AppState> {
 
 async fn create_medicine(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Json(input): Json<MedicineInput>,
 ) -> Result<(StatusCode, Json<Medicine>)> {
     Ok((
@@ -44,14 +47,15 @@ async fn create_medicine(
             state
                 .clinic
                 .pharmacy
-                .create_medicine(input, &device.device_id)?,
+                .create_medicine(input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn list_medicines(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Query(q): Query<MedicinesQuery>,
 ) -> Result<Json<Vec<MedicineStock>>> {
     let active_only = q.active.as_deref() != Some("false");
@@ -60,7 +64,8 @@ async fn list_medicines(
 
 async fn receive_stock(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Json(input): Json<ReceiveStockInput>,
 ) -> Result<(StatusCode, Json<StockBatch>)> {
     Ok((
@@ -69,14 +74,15 @@ async fn receive_stock(
             state
                 .clinic
                 .pharmacy
-                .receive_stock(input, &device.device_id)?,
+                .receive_stock(input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn create_prescription(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<CreatePrescriptionInput>,
 ) -> Result<(StatusCode, Json<Prescription>)> {
@@ -86,21 +92,23 @@ async fn create_prescription(
             state
                 .clinic
                 .pharmacy
-                .create_prescription(id, input, &device.device_id)?,
+                .create_prescription(id, input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn list_pending(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
 ) -> Result<Json<Vec<PrescriptionView>>> {
     Ok(Json(state.clinic.pharmacy.list_pending()?))
 }
 
 async fn get_prescription(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<PrescriptionView>> {
     Ok(Json(state.clinic.pharmacy.get_view(id)?))
@@ -108,7 +116,8 @@ async fn get_prescription(
 
 async fn dispense(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(input): Json<DispenseInput>,
@@ -122,7 +131,7 @@ async fn dispense(
     Ok(Json(state.clinic.pharmacy.dispense(
         id,
         input,
-        &device.device_id,
+        &user.user_id.to_string(),
         key.as_deref(),
     )?))
 }

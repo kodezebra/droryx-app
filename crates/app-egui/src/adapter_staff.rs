@@ -2,7 +2,7 @@
 //! host, HTTP via `lan-net` on a client — same pattern as
 //! `adapter_accounts.rs`). Update uses PUT, mirroring patients.
 
-use super::adapter::{ClinicAdapter, ACTOR};
+use super::adapter::ClinicAdapter;
 use app_core::domain::staff::{StaffInput, StaffMember};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
@@ -24,7 +24,10 @@ impl ClinicAdapter {
         key: Option<&str>,
     ) -> Result<StaffMember, String> {
         match self {
-            Self::Local(s) => s.staff.create(input, ACTOR, key).map_err(|e| e.to_string()),
+            Self::Local(s) => s
+                .staff
+                .create(input, &s.actor, key)
+                .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/staff", &input, key))
                 .map_err(|e| e.to_string()),
@@ -38,7 +41,10 @@ impl ClinicAdapter {
         input: StaffInput,
     ) -> Result<StaffMember, String> {
         match self {
-            Self::Local(s) => s.staff.update(id, input, ACTOR).map_err(|e| e.to_string()),
+            Self::Local(s) => s
+                .staff
+                .update(id, input, &s.actor)
+                .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.put_json(&format!("/api/v1/staff/{id}"), &input))
                 .map_err(|e| e.to_string()),

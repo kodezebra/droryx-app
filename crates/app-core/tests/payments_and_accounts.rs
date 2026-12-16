@@ -599,6 +599,32 @@ async fn http_discount_assign_and_lump_payment() {
         .await
         .unwrap();
     let client = LanClient::new(base).unwrap().with_token(pair.token);
+    // First-admin bootstrap + login so the session gate passes.
+    let _: app_core::domain::users::AppUser = client
+        .post_json(
+            "/api/v1/auth/bootstrap-admin",
+            &app_core::domain::users::CreateUserInput {
+                staff_id: None,
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+                role: "ADMIN".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let login: app_core::domain::users::LoginResult = client
+        .post_json(
+            "/api/v1/auth/login",
+            &app_core::api::users::LoginInput {
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let client = client.with_session_token(Some(login.token));
 
     // Flat discount over HTTP.
     let discounted: InvoiceDetail = client

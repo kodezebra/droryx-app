@@ -27,6 +27,7 @@ impl NotesApp {
             Screen::Accounts => "Company Accounts",
             Screen::Staff => "Staff",
             Screen::Payroll => "Payroll",
+            Screen::Users => "Users",
             Screen::Network => "Network",
             Screen::Settings => "Settings",
         }
@@ -74,6 +75,27 @@ impl NotesApp {
                         .strong(),
                 );
                 ui.add_space(SPACING.sm);
+                let role = self
+                    .current_user
+                    .as_ref()
+                    .map(|u| u.role.clone())
+                    .unwrap_or_default();
+                let can = |screen: Screen| {
+                    let area = match screen {
+                        Screen::Patients => "patients",
+                        Screen::Queue => "queue",
+                        Screen::Consultation => "consultation",
+                        Screen::Pharmacy => "pharmacy",
+                        Screen::Laboratory => "laboratory",
+                        Screen::Billing => "billing",
+                        Screen::Accounts => "accounts",
+                        Screen::Staff => "staff",
+                        Screen::Payroll => "payroll",
+                        Screen::Users => "users",
+                        Screen::Dashboard | Screen::Network | Screen::Settings => return true,
+                    };
+                    app_core::domain::users::role_can(&role, area)
+                };
                 let nav = [
                     (Screen::Dashboard, Icon::DASHBOARD, "Overview"),
                     (Screen::Patients, Icon::USERS, "Patients"),
@@ -101,8 +123,16 @@ impl NotesApp {
                         Icon::named("wallet").unwrap_or(Icon::RECEIPT),
                         "Payroll",
                     ),
+                    (
+                        Screen::Users,
+                        Icon::named("key-round").unwrap_or(Icon::USER),
+                        "Users",
+                    ),
                 ];
                 for (screen, icon, label) in nav {
+                    if !can(screen) {
+                        continue;
+                    }
                     if shell::nav_item_icon(ui, self.screen == screen, icon, label).clicked() {
                         self.screen = screen;
                     }
@@ -127,21 +157,38 @@ impl NotesApp {
                 {
                     self.screen = Screen::Settings;
                 }
+                let signed_in_name = self.current_user.as_ref().map(|u| u.username.clone());
+                if let Some(username) = signed_in_name {
+                    ui.add_space(SPACING.sm);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(username)
+                                .size(TYPE.small)
+                                .color(palette.text_muted),
+                        );
+                        if shared_ui::components::quiet_button(ui, "Lock").clicked() {
+                            self.lock_app();
+                        }
+                    });
+                }
                 let spare = (ui.available_height() - 62.0).max(8.0);
                 ui.add_space(spare);
                 let cta_w = ui.available_width();
-                if ui
-                    .add_sized(
-                        [cta_w, 34.0],
-                        egui::Button::new(
-                            RichText::new("+ New Patient")
-                                .color(palette.accent_text)
-                                .strong(),
+                if can(Screen::Patients)
+                    && ui
+                        .add_sized(
+                            [cta_w, 34.0],
+                            egui::Button::new(
+                                RichText::new("+ New Patient")
+                                    .color(palette.accent_text)
+                                    .strong(),
+                            )
+                            .fill(palette.accent)
+                            .corner_radius(egui::CornerRadius::same(
+                                shared_ui::tokens::RADII.sm as u8,
+                            )),
                         )
-                        .fill(palette.accent)
-                        .corner_radius(egui::CornerRadius::same(shared_ui::tokens::RADII.sm as u8)),
-                    )
-                    .clicked()
+                        .clicked()
                 {
                     self.clinic.selected_patient = None;
                     self.screen = Screen::Patients;
@@ -184,6 +231,7 @@ impl NotesApp {
             Screen::Accounts => self.show_accounts(ui),
             Screen::Staff => self.show_staff(ui),
             Screen::Payroll => self.show_payroll(ui),
+            Screen::Users => self.show_users(ui),
             Screen::Network => self.show_network(ui),
             Screen::Settings => self.show_settings(ui),
         });

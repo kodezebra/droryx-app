@@ -11,3 +11,4 @@ pub mod patients;
 pub mod payroll;
 pub mod pharmacy;
 pub mod staff;
+pub mod users;

@@ -27,7 +27,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .payroll
-                .finalize(period, super::adapter::ACTOR)
+                .finalize(period, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/payroll/runs", &input, None))

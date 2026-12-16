@@ -1,9 +1,11 @@
 use crate::api::{idempotency_key, AppState};
 use crate::domain::billing::*;
+use crate::domain::users::CurrentUser;
 use crate::error::Result;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
+use axum::Extension;
 use axum::{Json, Router};
 use lan_net::server::AuthedDevice;
 use serde::Deserialize;
@@ -42,18 +44,25 @@ pub fn routes() -> Router<AppState> {
 
 async fn ensure_invoice(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<InvoiceDetail>)> {
     Ok((
         StatusCode::CREATED,
-        Json(state.clinic.billing.ensure_invoice(id, &device.device_id)?),
+        Json(
+            state
+                .clinic
+                .billing
+                .ensure_invoice(id, &user.user_id.to_string())?,
+        ),
     ))
 }
 
 async fn list_invoices(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Query(q): Query<InvoicesQuery>,
 ) -> Result<Json<Vec<Invoice>>> {
     Ok(Json(
@@ -63,7 +72,8 @@ async fn list_invoices(
 
 async fn get_invoice(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<InvoiceDetail>> {
     Ok(Json(state.clinic.billing.get_invoice(id)?))
@@ -71,46 +81,50 @@ async fn get_invoice(
 
 async fn apply_discount(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<DiscountInput>,
 ) -> Result<Json<InvoiceDetail>> {
     Ok(Json(state.clinic.billing.apply_discount(
         id,
         input,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn assign_account(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<AssignAccountInput>,
 ) -> Result<Json<InvoiceDetail>> {
     Ok(Json(state.clinic.billing.assign_invoice_account(
         id,
         input.billing_account_id,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn set_due_date(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<DueDateInput>,
 ) -> Result<Json<InvoiceDetail>> {
     Ok(Json(state.clinic.billing.set_due_date(
         id,
         input.due_date,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn record_payment(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(input): Json<PaymentInput>,
@@ -118,11 +132,11 @@ async fn record_payment(
     let key = idempotency_key(&headers);
     Ok((
         StatusCode::CREATED,
-        Json(
-            state
-                .clinic
-                .billing
-                .record_payment(id, input, &device.device_id, key.as_deref())?,
-        ),
+        Json(state.clinic.billing.record_payment(
+            id,
+            input,
+            &user.user_id.to_string(),
+            key.as_deref(),
+        )?),
     ))
 }

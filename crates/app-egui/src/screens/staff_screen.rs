@@ -12,7 +12,7 @@ use crate::components::{
     combo_field, empty_hint, field, form_column, form_grid_2, pane_left_width, section_card,
     wide_enough, PANE_BREAKPOINT,
 };
-use app_core::domain::staff::{department_label, StaffInput, StaffMember, DEPARTMENTS, STATUSES};
+use app_core::domain::staff::{StaffInput, StaffMember, STATUSES};
 use uuid::Uuid;
 
 /// Compact inline filter dropdown: stored value is the code,
@@ -102,7 +102,6 @@ impl NotesApp {
         let total = self.clinic.staff.len();
         let needle = self.clinic.staff_filter.trim().to_lowercase();
         let status_filter = self.clinic.staff_status_filter.clone();
-        let dept_filter = self.clinic.staff_department_filter.clone();
         let staff: Vec<StaffMember> = self
             .clinic
             .staff
@@ -114,12 +113,6 @@ impl NotesApp {
                 {
                     return false;
                 }
-                if !dept_filter.is_empty()
-                    && dept_filter != "ALL"
-                    && member.department != dept_filter
-                {
-                    return false;
-                }
                 if needle.is_empty() {
                     return true;
                 }
@@ -127,7 +120,7 @@ impl NotesApp {
                     "{} {} {}",
                     member.full_name.to_lowercase(),
                     member.phone.clone().unwrap_or_default().to_lowercase(),
-                    department_label(&member.department).to_lowercase(),
+                    member.job_title.to_lowercase(),
                 )
                 .contains(&needle)
             })
@@ -138,7 +131,7 @@ impl NotesApp {
                 ui,
                 &format!("Staff ({total})"),
                 &mut self.clinic.staff_filter,
-                "Filter name, phone or department…",
+                "Filter name, phone or job title…",
             );
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new("Status").color(ui.visuals().weak_text_color()));
@@ -153,23 +146,6 @@ impl NotesApp {
                     ],
                     "staff_status_filter",
                     130.0,
-                );
-                ui.add_space(12.0);
-                ui.label(egui::RichText::new("Department").color(ui.visuals().weak_text_color()));
-                let mut dept_options = vec![("ALL", "All departments".to_string())];
-                for dept in DEPARTMENTS {
-                    dept_options.push((dept, department_label(dept)));
-                }
-                let dept_options: Vec<(&str, &str)> = dept_options
-                    .iter()
-                    .map(|(value, label)| (*value, label.as_str()))
-                    .collect();
-                filter_dropdown(
-                    ui,
-                    &mut self.clinic.staff_department_filter,
-                    &dept_options,
-                    "staff_department_filter",
-                    170.0,
                 );
             });
             ui.add_space(6.0);
@@ -192,7 +168,7 @@ impl NotesApp {
                 .max_scroll_height(max_height)
                 .header(HEADER_HEIGHT, |mut header| {
                     header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Name")));
-                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Department")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Job title")));
                     header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Status")));
                     header.col(|ui| cell_pad(ui, |ui| header_label_right(ui, "Action")));
                 })
@@ -201,9 +177,7 @@ impl NotesApp {
                         let is_selected = selected_id == Some(member.id);
                         let mut tip = format!(
                             "{} · {} · {}",
-                            member.full_name,
-                            department_label(&member.department),
-                            member.status
+                            member.full_name, member.job_title, member.status
                         );
                         if let Some(phone) = &member.phone {
                             tip.push_str(&format!(" · {phone}"));
@@ -221,7 +195,7 @@ impl NotesApp {
                             });
                             row.col(|ui| {
                                 cell_pad(ui, |ui| {
-                                    text_cell(ui, &department_label(&member.department), false);
+                                    text_cell(ui, &member.job_title, false);
                                 });
                             });
                             row.col(|ui| {
@@ -278,12 +252,12 @@ impl NotesApp {
                             "e.g. Jane Doe",
                             true,
                         );
-                        combo_field(
+                        field(
                             &mut cols[0],
-                            "Department",
-                            &mut self.clinic.staff_department,
-                            &DEPARTMENTS,
-                            "staff_department",
+                            "Job title",
+                            &mut self.clinic.staff_job_title,
+                            "e.g. Surgeon, Cook, Driver, Receptionist",
+                            true,
                         );
                         field(
                             &mut cols[0],
@@ -341,7 +315,7 @@ impl NotesApp {
         self.clinic.editing_staff_id = Some(member.id);
         self.clinic.staff_name.clone_from(&member.full_name);
         self.clinic.staff_phone = member.phone.clone().unwrap_or_default();
-        self.clinic.staff_department.clone_from(&member.department);
+        self.clinic.staff_job_title.clone_from(&member.job_title);
         self.clinic.staff_status.clone_from(&member.status);
         self.clinic.staff_start_date = member.start_date.clone().unwrap_or_default();
         self.clinic.staff_salary = if member.monthly_gross_ugx > 0 {
@@ -356,7 +330,7 @@ impl NotesApp {
         self.clinic.selected_staff_id = None;
         self.clinic.staff_name.clear();
         self.clinic.staff_phone.clear();
-        self.clinic.staff_department.clear();
+        self.clinic.staff_job_title.clear();
         self.clinic.staff_status = "ACTIVE".into();
         self.clinic.staff_start_date.clear();
         self.clinic.staff_salary.clear();
@@ -382,7 +356,7 @@ impl NotesApp {
         let input = StaffInput {
             full_name: self.clinic.staff_name.clone(),
             phone: opt(&self.clinic.staff_phone),
-            department: self.clinic.staff_department.clone(),
+            job_title: self.clinic.staff_job_title.clone(),
             status: self.clinic.staff_status.clone(),
             start_date: opt(&self.clinic.staff_start_date),
             monthly_gross_ugx,

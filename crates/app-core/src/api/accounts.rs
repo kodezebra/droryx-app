@@ -1,10 +1,12 @@
 use crate::api::{idempotency_key, AppState};
 use crate::domain::accounts::*;
 use crate::domain::billing::InvoiceDetail;
+use crate::domain::users::CurrentUser;
 use crate::error::Result;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
+use axum::Extension;
 use axum::{Json, Router};
 use lan_net::server::AuthedDevice;
 use serde::Deserialize;
@@ -33,32 +35,34 @@ pub fn routes() -> Router<AppState> {
 
 async fn list_accounts(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
 ) -> Result<Json<Vec<AccountSummary>>> {
     Ok(Json(state.clinic.accounts.list_accounts()?))
 }
 
 async fn create_account(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
     Json(input): Json<BillingAccountInput>,
 ) -> Result<(StatusCode, Json<BillingAccount>)> {
     let key = idempotency_key(&headers);
     Ok((
         StatusCode::CREATED,
-        Json(
-            state
-                .clinic
-                .accounts
-                .create_account(input, &device.device_id, key.as_deref())?,
-        ),
+        Json(state.clinic.accounts.create_account(
+            input,
+            &user.user_id.to_string(),
+            key.as_deref(),
+        )?),
     ))
 }
 
 async fn get_account(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<BillingAccount>> {
     Ok(Json(state.clinic.accounts.get_account(id)?))
@@ -66,20 +70,22 @@ async fn get_account(
 
 async fn update_account(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<BillingAccountInput>,
 ) -> Result<Json<BillingAccount>> {
     Ok(Json(state.clinic.accounts.update_account(
         id,
         input,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn get_summary(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<AccountSummary>> {
     Ok(Json(state.clinic.accounts.get_summary(id)?))
@@ -87,7 +93,8 @@ async fn get_summary(
 
 async fn list_invoices(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Query(q): Query<StatementQuery>,
 ) -> Result<Json<Vec<InvoiceDetail>>> {
@@ -100,7 +107,8 @@ async fn list_invoices(
 
 async fn record_payment(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(input): Json<AccountPaymentInput>,
@@ -111,7 +119,7 @@ async fn record_payment(
         Json(state.clinic.accounts.record_account_payment(
             id,
             input,
-            &device.device_id,
+            &user.user_id.to_string(),
             key.as_deref(),
         )?),
     ))

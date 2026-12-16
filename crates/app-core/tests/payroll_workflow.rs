@@ -13,14 +13,14 @@ fn state() -> AppState {
     host::build_state_in_memory(ProductConfig::droryx())
 }
 
-fn add_staff(state: &AppState, name: &str, department: &str, status: &str, gross: i64) {
+fn add_staff(state: &AppState, name: &str, job_title: &str, status: &str, gross: i64) {
     state
         .clinic
         .staff
         .create(
             StaffInput {
                 full_name: name.into(),
-                department: department.into(),
+                job_title: job_title.into(),
                 status: status.into(),
                 monthly_gross_ugx: gross,
                 ..Default::default()
@@ -72,7 +72,7 @@ fn preview_finalize_and_snapshot_rules() {
     let jane_id = detail.items[0].staff_id;
     let mut raised = StaffInput {
         full_name: "Jane Doe".into(),
-        department: "NURSE".into(),
+        job_title: "NURSE".into(),
         monthly_gross_ugx: 5_000_000,
         ..Default::default()
     };
@@ -97,7 +97,7 @@ fn negative_salary_rejected_at_staff_save() {
     let result = state.clinic.staff.create(
         StaffInput {
             full_name: "Bad Pay".into(),
-            department: "NURSE".into(),
+            job_title: "NURSE".into(),
             monthly_gross_ugx: -1,
             ..Default::default()
         },

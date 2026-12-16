@@ -40,7 +40,7 @@ impl StaffService {
             id: Uuid::new_v4(),
             full_name: cleaned.full_name,
             phone: cleaned.phone,
-            department: cleaned.department,
+            job_title: cleaned.job_title,
             status: cleaned.status,
             start_date: cleaned.start_date,
             monthly_gross_ugx: cleaned.monthly_gross_ugx,
@@ -80,7 +80,7 @@ impl StaffService {
         let mut member = staff_repo::require(&tx, id)?;
         member.full_name = cleaned.full_name;
         member.phone = cleaned.phone;
-        member.department = cleaned.department;
+        member.job_title = cleaned.job_title;
         member.status = cleaned.status;
         member.start_date = cleaned.start_date;
         member.monthly_gross_ugx = cleaned.monthly_gross_ugx;

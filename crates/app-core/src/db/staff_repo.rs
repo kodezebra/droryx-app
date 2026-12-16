@@ -4,7 +4,7 @@ use crate::error::{AppError, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
-const COLUMNS: &str = "id, full_name, phone, department, status, start_date, \
+const COLUMNS: &str = "id, full_name, phone, job_title, status, start_date, \
     created_at, updated_at, monthly_gross_ugx";
 
 fn row_to_staff(row: &rusqlite::Row<'_>) -> rusqlite::Result<StaffMember> {
@@ -12,7 +12,7 @@ fn row_to_staff(row: &rusqlite::Row<'_>) -> rusqlite::Result<StaffMember> {
         id: Uuid::parse_str(&row.get::<_, String>(0)?).unwrap_or_default(),
         full_name: row.get(1)?,
         phone: row.get(2)?,
-        department: row.get(3)?,
+        job_title: row.get(3)?,
         status: row.get(4)?,
         start_date: row.get(5)?,
         created_at: parse_time(row.get(6)?),
@@ -28,7 +28,7 @@ pub fn insert(conn: &Connection, member: &StaffMember) -> Result<()> {
             member.id.to_string(),
             member.full_name,
             member.phone,
-            member.department,
+            member.job_title,
             member.status,
             member.start_date,
             member.created_at.to_rfc3339(),
@@ -87,13 +87,13 @@ pub fn list(conn: &Connection, search: Option<&str>) -> Result<Vec<StaffMember>>
 
 pub fn update(conn: &Connection, member: &StaffMember) -> Result<bool> {
     let changed = conn.execute(
-        "UPDATE staff SET full_name = ?2, phone = ?3, department = ?4, status = ?5, \
+        "UPDATE staff SET full_name = ?2, phone = ?3, job_title = ?4, status = ?5, \
          start_date = ?6, updated_at = ?7, monthly_gross_ugx = ?8 WHERE id = ?1",
         params![
             member.id.to_string(),
             member.full_name,
             member.phone,
-            member.department,
+            member.job_title,
             member.status,
             member.start_date,
             member.updated_at.to_rfc3339(),

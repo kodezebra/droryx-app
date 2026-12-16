@@ -9,7 +9,6 @@ use crate::components::table::{
 };
 use crate::components::{empty_hint, section_card};
 use app_core::domain::payroll::{PayrollPreview, PayrollRun};
-use app_core::domain::staff::department_label;
 use uuid::Uuid;
 
 fn money(ugx: i64) -> String {
@@ -289,11 +288,7 @@ impl NotesApp {
                 })
                 .body(|mut body| {
                     for item in &items {
-                        let name_label = format!(
-                            "{} ({})",
-                            item.staff_name,
-                            department_label(&item.department)
-                        );
+                        let name_label = format!("{} ({})", item.staff_name, item.job_title);
                         body.row(ROW_HEIGHT, |mut row| {
                             row.col(|ui| cell_pad(ui, |ui| text_cell(ui, &name_label, true)));
                             row.col(|ui| {

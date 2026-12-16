@@ -1,7 +1,7 @@
 //! Pharmacy + billing halves of `ClinicAdapter` (see `adapter.rs`
 //! for the transport pattern and the patient/visit methods).
 
-use super::adapter::{ClinicAdapter, ACTOR};
+use super::adapter::ClinicAdapter;
 use app_core::domain::billing::{
     AssignAccountInput, DiscountInput, DueDateInput, Invoice, InvoiceDetail, Payment, PaymentInput,
 };
@@ -26,7 +26,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .pharmacy
-                .create_medicine(input, ACTOR)
+                .create_medicine(input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/medicines", &input, None))
@@ -42,7 +42,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .pharmacy
-                .receive_stock(input, ACTOR)
+                .receive_stock(input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/stock-batches", &input, None))
@@ -59,7 +59,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .pharmacy
-                .create_prescription(encounter_id, input, ACTOR)
+                .create_prescription(encounter_id, input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -93,7 +93,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .pharmacy
-                .dispense(prescription_id, None, ACTOR, Some(key))
+                .dispense(prescription_id, None, &s.actor, Some(key))
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -113,7 +113,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .billing
-                .ensure_invoice(encounter_id, ACTOR)
+                .ensure_invoice(encounter_id, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -152,7 +152,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .billing
-                .apply_discount(invoice_id, input, ACTOR)
+                .apply_discount(invoice_id, input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -176,7 +176,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .billing
-                .assign_invoice_account(invoice_id, account_id, ACTOR)
+                .assign_invoice_account(invoice_id, account_id, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -198,7 +198,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .billing
-                .set_due_date(invoice_id, input.due_date, ACTOR)
+                .set_due_date(invoice_id, input.due_date, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -220,7 +220,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .billing
-                .record_payment(invoice_id, input, ACTOR, Some(key))
+                .record_payment(invoice_id, input, &s.actor, Some(key))
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(

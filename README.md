@@ -36,6 +36,8 @@ Token storage: OS keyring when available, restricted file fallback otherwise.
   training guide for clinic staff: concepts and terms, the daily patient
   workflow, a chapter per login role (including Administrator user
   management), practice exercises, and gotchas/troubleshooting.
+  Printable version: [`docs/user-guide.pdf`](docs/user-guide.pdf)
+  (regenerate with `python3 scripts/build-user-guide-pdf.py`).
 
 - **Settings** (sidebar): appearance (Light/Dark/Contrast) and display zoom,
   remembered between launches. **Your data** exports all patients to a JSON file,

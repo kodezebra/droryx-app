@@ -9,17 +9,31 @@ use app_core::domain::users::{
     credential_kind_for_role, CreateUserInput, LoginResult, CREDENTIAL_PASSWORD,
 };
 
-/// Labelled obscured credential field filling the column width.
+/// Labelled credential field styled exactly like the standard text
+/// inputs (`secret_field`), with a web-style Show/Hide toggle beside
+/// it. Visibility is per-field temp state keyed by label.
 pub(crate) fn credential_field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = shared_ui::tokens::SPACING.xs;
         shared_ui::components::field_label(ui, label);
-        ui.add(
-            egui::TextEdit::singleline(value)
-                .password(true)
-                .hint_text(hint)
-                .desired_width(ui.available_width()),
-        );
+        let id = ui.id().with(("credential_visible", label));
+        let mut visible: bool = ui.ctx().data(|data| data.get_temp(id)).unwrap_or(false);
+        ui.horizontal(|ui| {
+            let toggle_w = 72.0;
+            let field_w =
+                (ui.available_width() - toggle_w - shared_ui::tokens::SPACING.sm).max(80.0);
+            if visible {
+                shared_ui::components::text_field(ui, value, hint, field_w);
+            } else {
+                shared_ui::components::secret_field(ui, value, hint, field_w);
+            }
+            if shared_ui::components::quiet_button(ui, if visible { "Hide" } else { "Show" })
+                .clicked()
+            {
+                visible = !visible;
+                ui.ctx().data_mut(|data| data.insert_temp(id, visible));
+            }
+        });
     });
 }
 

@@ -183,8 +183,10 @@ impl NotesApp {
                         let has_vitals = !detail.vitals.is_empty();
                         let has_signed = detail.notes.iter().any(|n| n.status == NOTE_SIGNED);
                         let has_rx = !detail.prescriptions.is_empty();
+                        let has_labs = !detail.lab_orders.is_empty();
                         stage_chip(ui, "Triage done", has_vitals);
                         stage_chip(ui, "Note signed", has_signed);
+                        stage_chip(ui, "Labs ordered", has_labs);
                         stage_chip(ui, "Prescription sent", has_rx);
                         stage_chip(ui, "Visit closed", closed);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -199,6 +201,8 @@ impl NotesApp {
                 self.notes_section(ui, detail, closed);
                 ui.add_space(12.0);
                 self.diagnoses_section(ui, detail, closed);
+                ui.add_space(12.0);
+                self.labs_section(ui, detail, closed);
                 ui.add_space(12.0);
                 self.prescription_section(ui, detail, closed);
                 if !closed {

@@ -2,6 +2,8 @@ pub mod accounts_service;
 pub mod billing_service;
 pub mod clinical_service;
 pub mod dispensing;
+pub mod lab_results;
+pub mod lab_service;
 pub mod patients_service;
 pub mod pharmacy_service;
 pub mod visits_service;
@@ -18,6 +20,7 @@ pub struct ClinicServices {
     pub clinical: clinical_service::ClinicalService,
     pub pharmacy: pharmacy_service::PharmacyService,
     pub billing: billing_service::BillingService,
+    pub laboratory: lab_service::LaboratoryService,
 }
 
 impl ClinicServices {
@@ -28,6 +31,7 @@ impl ClinicServices {
             visits: visits_service::VisitsService::new(db.clone()),
             clinical: clinical_service::ClinicalService::new(db.clone()),
             pharmacy: pharmacy_service::PharmacyService::new(db.clone()),
+            laboratory: lab_service::LaboratoryService::new(db.clone()),
             billing: billing_service::BillingService::new(db),
         }
     }

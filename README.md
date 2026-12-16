@@ -186,6 +186,15 @@ yearly for visits/invoices/receipts; exactly one host per clinic —
 Standalone, Host, and Client are per-computer roles over the same
 database file.
 
+Laboratory (Phase 2): a local-first test catalogue seeded from the
+paper request form (custom tests/panels can be created with their own
+values; LOINC is optional), orders from the consultation, specimen
+accessioning, result entry with snapshotted ranges/flags, verification
+(critical values require recording who was notified), amendments as new
+rows, patient flowsheet/trend views, and laboratory charges on the
+encounter invoice — in the Laboratory workspace and a consultation
+section. Printed lab reports are still to come with general printing.
+
 ## Workflow
 
 See `AGENTS.md`: feature branches merge into `main`, plain semver tags

@@ -30,6 +30,8 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("migrations/0006_billing.sql"))?;
     conn.execute_batch(include_str!("migrations/0007_audit.sql"))?;
     conn.execute_batch(include_str!("migrations/0008_accounts_and_discounts.sql"))?;
+    conn.execute_batch(include_str!("migrations/0009_laboratory.sql"))?;
+    crate::db::lab_seed::seed_catalogue(conn)?;
     // Columns on pre-existing tables (0008): ALTER is not idempotent,
     // so add each only when PRAGMA shows it missing. Table/column
     // names here are compile-time constants, never user input.

@@ -4,7 +4,8 @@
 //! computed outstanding balance.
 
 use crate::db::{
-    accounts_repo, billing_repo, patients_repo, prescriptions_repo, support, visits_repo,
+    accounts_repo, billing_repo, lab_views_repo, patients_repo, prescriptions_repo, support,
+    visits_repo,
 };
 use crate::domain::accounts::compute_due_date;
 use crate::domain::billing::*;
@@ -113,6 +114,24 @@ impl BillingService {
                     quantity: charge.quantity,
                     unit_price: charge.unit_price,
                     total: charge.quantity * charge.unit_price,
+                },
+            )?;
+        }
+        // Completed laboratory orders on this encounter, priced
+        // from their order snapshots (see lab charges on verify
+        // for the already-open-invoice path).
+        for charge in lab_views_repo::charges_for_encounter(&tx, encounter_id)? {
+            billing_repo::insert_item(
+                &tx,
+                &InvoiceItem {
+                    id: Uuid::new_v4(),
+                    invoice_id: invoice.id,
+                    description: charge.description,
+                    item_type: "LABORATORY".to_string(),
+                    reference_id: Some(charge.reference_id),
+                    quantity: 1,
+                    unit_price: charge.unit_price,
+                    total: charge.unit_price,
                 },
             )?;
         }

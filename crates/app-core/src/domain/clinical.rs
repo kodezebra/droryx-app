@@ -274,6 +274,9 @@ pub struct EncounterDetail {
     pub notes: Vec<ClinicalNote>,
     pub diagnoses: Vec<Diagnosis>,
     pub prescriptions: Vec<Prescription>,
+    /// Laboratory orders placed on this encounter (may be empty).
+    #[serde(default)]
+    pub lab_orders: Vec<crate::domain::laboratory::LabOrder>,
 }
 
 /// Daily operational exceptions (no dashboard clutter).
@@ -283,6 +286,7 @@ pub struct DashboardSummary {
     pub in_progress_today: i64,
     pub encounters_today: i64,
     pub pending_prescriptions: i64,
+    pub pending_lab_orders: i64,
     pub unpaid_invoices: i64,
     pub outstanding_ugx: i64,
     pub expiring_batches_30d: i64,

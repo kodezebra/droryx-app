@@ -82,6 +82,10 @@ pub struct LabTest {
     pub normal_values: Vec<String>,
     #[serde(default)]
     pub plain_explanation: Option<String>,
+    /// Per-test quick-comment pill phrases (suggested inserts, never
+    /// auto-appended). Stored as a JSON array; empty = none defined.
+    #[serde(default)]
+    pub quick_comments: Vec<String>,
     pub price_ugx: i64,
     pub is_panel: bool,
     pub is_active: bool,
@@ -132,6 +136,8 @@ pub struct LabTestInput {
     pub normal_values: Vec<String>,
     #[serde(default)]
     pub plain_explanation: Option<String>,
+    #[serde(default)]
+    pub quick_comments: Vec<String>,
     #[serde(default)]
     pub price_ugx: i64,
     /// Panel components (required when value_type is PANEL).

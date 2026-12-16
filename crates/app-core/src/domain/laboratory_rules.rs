@@ -60,6 +60,32 @@ fn clean_values(values: &[String], field: &str) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// Quick-comment phrases for a test: trimmed, de-duplicated,
+/// at most 12 phrases of at most 160 characters each.
+fn clean_quick_comments(values: &[String]) -> Result<Vec<String>> {
+    let mut out: Vec<String> = Vec::new();
+    for value in values {
+        let trimmed = value.trim().to_string();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.chars().count() > 160 {
+            return Err(AppError::validation(
+                "quick comment must be at most 160 characters",
+            ));
+        }
+        if !out.iter().any(|v| v.eq_ignore_ascii_case(&trimmed)) {
+            out.push(trimmed);
+        }
+    }
+    if out.len() > 12 {
+        return Err(AppError::validation(
+            "a test can have at most 12 quick comments",
+        ));
+    }
+    Ok(out)
+}
+
 /// Validate/normalize a (possibly custom, possibly LOINC-less) test
 /// definition. Only the display name is truly required.
 pub fn validate_lab_test(input: &LabTestInput) -> Result<LabTestInput> {
@@ -93,6 +119,7 @@ pub fn validate_lab_test(input: &LabTestInput) -> Result<LabTestInput> {
     }
     let allowed = clean_values(&input.allowed_values, "allowed")?;
     let normal = clean_values(&input.normal_values, "normal")?;
+    let quick_comments = clean_quick_comments(&input.quick_comments)?;
     if value_type == VALUE_CODED {
         if allowed.is_empty() {
             return Err(AppError::validation(
@@ -139,6 +166,7 @@ pub fn validate_lab_test(input: &LabTestInput) -> Result<LabTestInput> {
             Vec::new()
         },
         plain_explanation: clean_optional(&input.plain_explanation, 300)?,
+        quick_comments,
         price_ugx: input.price_ugx,
         component_ids: input.component_ids.clone(),
     })
@@ -270,6 +298,7 @@ mod tests {
             allowed_values: vec![],
             normal_values: vec![],
             plain_explanation: None,
+            quick_comments: vec![],
             price_ugx: 0,
             is_panel: false,
             is_active: true,
@@ -357,5 +386,36 @@ mod tests {
         assert_eq!(ids, vec![a, b]);
         assert_eq!(priority, "ROUTINE");
         assert!(validate_lab_order(&CreateLabOrderInput::default()).is_err());
+    }
+
+    #[test]
+    fn quick_comments_deduped_and_capped() {
+        let cleaned = validate_lab_test(&LabTestInput {
+            display_name: "Malaria Parasite (Thick Smear)".into(),
+            quick_comments: vec![
+                " Parasites seen. ".into(),
+                "parasites seen.".into(),
+                "No parasites seen.".into(),
+            ],
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            cleaned.quick_comments,
+            vec!["Parasites seen.", "No parasites seen."]
+        );
+        assert!(validate_lab_test(&LabTestInput {
+            display_name: "X".into(),
+            quick_comments: vec!["y".repeat(161)],
+            ..Default::default()
+        })
+        .is_err());
+        let too_many: Vec<String> = (0..13).map(|i| format!("Phrase {i}")).collect();
+        assert!(validate_lab_test(&LabTestInput {
+            display_name: "X".into(),
+            quick_comments: too_many,
+            ..Default::default()
+        })
+        .is_err());
     }
 }

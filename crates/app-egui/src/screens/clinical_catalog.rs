@@ -56,6 +56,40 @@ pub const ASSESSMENT_CHIPS: &[&str] = &[
     "Chronic condition, poorly controlled — adjust management.",
 ];
 
+/// Generic laboratory report comments (verify box). Per-test pills
+/// from the catalogue supplement these contextually; see
+/// `LabTest.quick_comments`.
+pub const LAB_COMMENT_CHIPS: &[&str] = &[
+    "Results reviewed against previous values.",
+    "Please correlate clinically.",
+    "Repeat sample advised if clinical concern persists.",
+    "Result confirmed on repeat testing.",
+    "Fasting status not confirmed.",
+];
+
+/// Clinician order-reason pills (one-line fields; toggled segments).
+pub const LAB_REASON_CHIPS: &[&str] = &[
+    "Fever, ?malaria",
+    "?anaemia",
+    "Abdominal pain",
+    "Diarrhoea",
+    "?UTI",
+    "Diabetes follow-up",
+    "Hypertension follow-up",
+    "ANC visit",
+    "Pre-op",
+    "Routine check",
+    "On treatment — monitoring",
+];
+
+/// Amendment-reason pills (verified-result corrections).
+pub const LAB_AMEND_REASON_CHIPS: &[&str] = &[
+    "Transcription error corrected",
+    "Repeat result",
+    "Sample re-run",
+    "Clinician requested correction",
+];
+
 pub const PLAN_CHIPS: &[&str] = &[
     "Supportive care: adequate rest and oral hydration.",
     "Complete prescribed course; counselled on adherence and side effects.",
@@ -571,6 +605,59 @@ pub fn search_icd10(query: &str) -> Vec<(&'static str, &'static str)> {
         .take(6)
         .map(|(code, title, _)| (*code, *title))
         .collect()
+}
+
+/// Append a phrase as its own line (assessment/lab-comment style):
+/// no-op when empty or already present.
+pub fn append_line(target: &mut String, text: &str) {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if target.trim().is_empty() {
+        *target = trimmed.to_string();
+    } else if !target.contains(trimmed) {
+        target.push('\n');
+        target.push_str(trimmed);
+    }
+}
+
+/// Append a phrase to a single-line field with a space separator
+/// (TEXT result entry); no-op when already present.
+pub fn append_phrase(target: &mut String, text: &str) {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if target.trim().is_empty() {
+        *target = trimmed.to_string();
+    } else if !target.contains(trimmed) {
+        target.push(' ');
+        target.push_str(trimmed);
+    }
+}
+
+/// Toggle a segment inside a `; `-separated one-line field
+/// (lab order reasons): adds when absent, removes when present.
+pub fn toggle_phrase(target: &mut String, phrase: &str) {
+    let mut parts: Vec<String> = target
+        .split(';')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if let Some(pos) = parts.iter().position(|p| p.eq_ignore_ascii_case(phrase)) {
+        parts.remove(pos);
+    } else {
+        parts.push(phrase.to_string());
+    }
+    *target = parts.join("; ");
+}
+
+/// Whether a `; `-separated field contains `phrase`.
+pub fn has_phrase(target: &str, phrase: &str) -> bool {
+    target
+        .split(';')
+        .any(|s| s.trim().eq_ignore_ascii_case(phrase))
 }
 
 /// Toggle a chip term inside a comma-separated text field.

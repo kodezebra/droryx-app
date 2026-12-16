@@ -208,6 +208,7 @@ pub struct ClinicUi {
     pub lt_price: String,
     pub lt_loinc: String,
     pub lt_explanation: String,
+    pub lt_quick_comments: String,
     pub lt_allowed: String,
     pub lt_normal: String,
     pub lt_panel_ids: Vec<Uuid>,

@@ -102,6 +102,14 @@ async fn full_lab_workflow_over_http() {
     assert!(all.len() > 60, "seeded catalogue too small: {}", all.len());
     let malaria = find_test(&client, "Malaria Parasite (Thick Smear)").await;
     assert_eq!(malaria.local_code, "LAB-MALARIA");
+    assert!(
+        malaria
+            .quick_comments
+            .iter()
+            .any(|c| c.contains("Parasites seen")),
+        "seeded malaria quick comments: {:?}",
+        malaria.quick_comments
+    );
     assert_eq!(malaria.category, "Hematology");
     assert_eq!(malaria.tube_type.as_deref(), Some("EDTA - Purple Top"));
     let by_synonym: Vec<LabTest> = client
@@ -476,6 +484,7 @@ async fn editing_seeded_test_price_applies_to_new_orders() {
                 tube_type: gtt.tube_type.clone(),
                 value_type: Some(gtt.value_type.clone()),
                 plain_explanation: gtt.plain_explanation.clone(),
+                quick_comments: vec!["Fasting and 2-hour values recorded.".into()],
                 price_ugx: 15000,
                 ..Default::default()
             },
@@ -486,6 +495,10 @@ async fn editing_seeded_test_price_applies_to_new_orders() {
     assert_eq!(updated.test.local_code, "LAB-GTT", "local code preserved");
     assert!(updated.test.is_seeded, "seeded flag preserved");
     assert_eq!(updated.test.price_ugx, 15000);
+    assert_eq!(
+        updated.test.quick_comments,
+        vec!["Fasting and 2-hour values recorded.".to_string()]
+    );
 
     // A new order snapshots the edited price.
     let (patient, encounter) = make_encounter(&client).await;

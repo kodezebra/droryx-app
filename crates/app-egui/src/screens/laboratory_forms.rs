@@ -107,6 +107,7 @@ impl NotesApp {
             );
             ui.add_space(8.0);
             Self::lab_priority_picker(ui, &mut self.clinic.lab_priority);
+            Self::lab_reason_pills(ui, &mut self.clinic.lab_reason);
             field(
                 ui,
                 "Reason (optional)",
@@ -193,6 +194,20 @@ impl NotesApp {
         if let Some(id) = remove {
             toggle_id(selected, id);
         }
+    }
+
+    /// Indication pills for order-reason fields (toggle segments).
+    pub(crate) fn lab_reason_pills(ui: &mut egui::Ui, target: &mut String) {
+        use crate::screens::clinical_catalog::{has_phrase, toggle_phrase, LAB_REASON_CHIPS};
+        ui.horizontal_wrapped(|ui| {
+            for phrase in LAB_REASON_CHIPS {
+                let active = has_phrase(target, phrase);
+                if chip_toggle(ui, phrase, active) {
+                    toggle_phrase(target, phrase);
+                }
+            }
+        });
+        ui.add_space(4.0);
     }
 
     pub(crate) fn lab_priority_picker(ui: &mut egui::Ui, priority: &mut String) {
@@ -504,6 +519,13 @@ impl NotesApp {
                 "In plain words, this test checks",
                 &mut self.clinic.lt_explanation,
                 "Shown to patients, e.g. checks the sugar level in your blood",
+                false,
+            );
+            field(
+                ui,
+                "Quick comment pills (semicolon separated)",
+                &mut self.clinic.lt_quick_comments,
+                "Optional phrases offered when entering/reporting this test",
                 false,
             );
             ui.add_space(10.0);

@@ -6,7 +6,7 @@ use std::{sync::Mutex, time::Duration as StdDuration};
 
 const MAX_ATTEMPTS: u32 = 3;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct PairStartInfo {
     pub code: String,
     pub expires_at: DateTime<Utc>,

@@ -1,11 +1,12 @@
 use crate::config::LanConfig;
+use crate::pairing::PairStartInfo;
 use crate::pairing::{hash_token, new_token, PairingService};
 use crate::protocol::{
     DeviceView, ErrorBody, HealthInfo, OkResponse, PairRequest, PairResponse, PROTOCOL_VERSION,
 };
 use crate::registry;
 use crate::{NetError, Result};
-use axum::extract::{FromRequestParts, Path, State};
+use axum::extract::{ConnectInfo, FromRequestParts, Path, State};
 use axum::http::{header, request::Parts, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -17,12 +18,24 @@ use std::sync::{Arc, Mutex};
 /// implemented by the product's axum state. `lan-net` handlers are
 /// generic over this trait, so products mount them next to their own
 /// routes with a single shared state type.
+/// Device id synthesized for loopback callers when a state opts in
+/// via [`LanState::trust_loopback`]. Only this device may start
+/// pairing (`POST /api/v1/pair/start`) or use loopback admin data.
+pub const HOST_LOCAL_DEVICE_ID: &str = "host-local";
+
 pub trait LanState: Clone + Send + Sync + 'static {
     fn lan_config(&self) -> &LanConfig;
     fn host_id(&self) -> &str;
     fn host_name(&self) -> &str;
     fn pairing(&self) -> &Arc<PairingService>;
     fn lan_db(&self) -> &Arc<Mutex<Connection>>;
+    /// Trust loopback peers as the local device without a Bearer
+    /// token. For a host whose own UI/console runs on the same
+    /// machine; the DB and token files are already readable by
+    /// that same OS user. Default false (strict token auth).
+    fn trust_loopback(&self) -> bool {
+        false
+    }
 }
 
 /// Authenticated paired device, extracted from the Bearer token.
@@ -48,6 +61,15 @@ where
         parts: &mut Parts,
         state: &S,
     ) -> std::result::Result<Self, ApiError> {
+        if state.trust_loopback() {
+            if let Some(ConnectInfo(addr)) = parts.extensions.get::<ConnectInfo<SocketAddr>>() {
+                if addr.ip().is_loopback() {
+                    return Ok(Self {
+                        device_id: HOST_LOCAL_DEVICE_ID.to_string(),
+                    });
+                }
+            }
+        }
         let header_value = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -81,6 +103,22 @@ fn health_info<S: LanState>(state: &S) -> HealthInfo {
 
 async fn health<S: LanState>(State(state): State<S>) -> Json<HealthInfo> {
     Json(health_info(&state))
+}
+
+/// Start a pairing session. Only the host's own loopback UI/console
+/// may do this (synthesized `host-local` device) — a paired remote
+/// device must never be able to mint codes for new devices.
+async fn pair_start<S: LanState>(
+    State(state): State<S>,
+    device: AuthedDevice,
+) -> std::result::Result<Json<PairStartInfo>, ApiError> {
+    if device.device_id != HOST_LOCAL_DEVICE_ID {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "pairing can only be started on the host computer",
+        ));
+    }
+    Ok(Json(state.pairing().start()))
 }
 
 async fn pair_complete<S: LanState>(
@@ -150,6 +188,7 @@ where
     Router::new()
         .route("/api/v1/health", get(health::<S>))
         .route("/api/v1/info", get(health::<S>))
+        .route("/api/v1/pair/start", post(pair_start::<S>))
         .route("/api/v1/pair/complete", post(pair_complete::<S>))
         .route("/api/v1/devices", get(list_devices::<S>))
         .route("/api/v1/devices/{id}/revoke", post(revoke_device::<S>))
@@ -161,8 +200,22 @@ pub async fn serve(router: Router, addr: SocketAddr) -> Result<()> {
 }
 
 pub async fn serve_on(listener: tokio::net::TcpListener, router: Router) -> Result<()> {
+    serve_on_with_shutdown(listener, router, std::future::pending::<()>()).await
+}
+
+/// Serve until `shutdown` resolves, then drain (`with_graceful_shutdown`).
+/// Peer addresses are exposed via `ConnectInfo` (loopback trust).
+pub async fn serve_on_with_shutdown(
+    listener: tokio::net::TcpListener,
+    router: Router,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<()> {
     tracing::info!("listening on {}", listener.local_addr()?);
-    axum::serve(listener, router)
-        .await
-        .map_err(|e| NetError::Io(std::io::Error::other(e.to_string())))
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown)
+    .await
+    .map_err(|e| NetError::Io(std::io::Error::other(e.to_string())))
 }

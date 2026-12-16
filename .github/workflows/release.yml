@@ -37,8 +37,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary
-        run: cargo build --release -p app-egui
+      - name: Build release binaries
+        run: cargo build --release -p app-egui -p app-host
 
       - name: Audit DLL dependencies (Windows)
         if: runner.os == 'Windows'
@@ -46,10 +46,12 @@ jobs:
         run: |
           $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $dumpbin) { Write-Warning "dumpbin not found, skipping DLL audit"; exit 0 }
-          $deps = & $dumpbin.FullName /dependents target\release\droryx.exe
-          $deps
-          if ($deps -match "VCRUNTIME|MSVCP|VULKAN|libssl|OPENSSL|LIBCRYPTO") {
-            throw "Forbidden non-system DLL dependency found"
+          foreach ($binary in @("droryx.exe", "droryx-host.exe")) {
+            $deps = & $dumpbin.FullName /dependents "target\release\$binary"
+            $deps
+            if ($deps -match "VCRUNTIME|MSVCP|VULKAN|libssl|OPENSSL|LIBCRYPTO") {
+              throw "Forbidden non-system DLL dependency found in $binary"
+            }
           }
 
       - name: Package (Linux)
@@ -58,6 +60,7 @@ jobs:
         run: |
           mkdir -p dist
           cp target/release/droryx dist/
+          cp target/release/droryx-host dist/
           cp README.md LICENSE dist/
           cp packaging/droryx.desktop dist/
           mkdir -p dist/icons/hicolor/48x48/apps dist/icons/hicolor/256x256/apps
@@ -133,6 +136,10 @@ jobs:
             **Windows:** download the `-windows-setup.exe` installer (recommended).
             It installs per-user without admin rights, adds Start menu shortcuts
             and an optional desktop shortcut, and registers an uninstaller.
+            The installer ships two programs: `droryx.exe` (the window) and
+            `droryx-host.exe` (the background server, started automatically —
+            closing the window no longer stops sharing; the server page at
+            `http://<this-computer>:8899/ui` stays available).
             The `-windows-x86_64.zip` remains as a portable fallback: unzip and
             run `droryx.exe`.
 

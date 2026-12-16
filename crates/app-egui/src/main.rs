@@ -24,13 +24,13 @@ mod theme;
 
 use args::RendererChoice;
 use lan_net::discovery;
-use settings::{initial_role, Role, Settings};
+use settings::{initial_role, Settings};
 use std::path::{Path, PathBuf};
 
 fn main() {
     // GUI-subsystem binary: double-clicking must not open a cmd
     // window. When launched from a terminal, re-attach to its
-    // console so --help/--check/--serve-only output still works.
+    // console so --help/--check output still works.
     #[cfg(windows)]
     unsafe {
         let _ = windows_sys::Win32::System::Console::AttachConsole(u32::MAX);
@@ -100,14 +100,6 @@ fn run(args: &args::Args, data_dir: &Path) -> anyhow::Result<i32> {
             .or_else(|| settings.last_base_url.clone());
         let ok = diagnostics::run_check(&rt, &config, data_dir, role, client_base);
         return Ok(if ok { 0 } else { 1 });
-    }
-
-    if args.serve_only {
-        if role != Some(Role::Host) {
-            anyhow::bail!("--serve-only needs the host role (--mode host or a saved host role)");
-        }
-        diagnostics::serve_only(&rt, &config, data_dir, &label)?;
-        return Ok(0);
     }
 
     let initial_url = args

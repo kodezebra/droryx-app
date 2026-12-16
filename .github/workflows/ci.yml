@@ -46,9 +46,9 @@ jobs:
 
       # Windows-only: prove the exe has no non-system DLLs, starts far
       # enough to serve /health, and does not flash-and-close.
-      - name: Build app binary (Windows smoke test)
+      - name: Build app binaries (Windows smoke test)
         if: runner.os == 'Windows'
-        run: cargo build -p app-egui
+        run: cargo build -p app-egui -p app-host
 
       - name: Audit DLL dependencies (Windows)
         if: runner.os == 'Windows'
@@ -71,6 +71,7 @@ jobs:
           choco install innosetup --no-progress -y
           New-Item -ItemType Directory -Force dist\windows | Out-Null
           New-Item -ItemType File -Force dist\windows\droryx.exe | Out-Null
+          New-Item -ItemType File -Force dist\windows\droryx-host.exe | Out-Null
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
           if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           if (-not $iscc -or -not (Test-Path $iscc)) { throw "ISCC not found" }
@@ -82,14 +83,14 @@ jobs:
         shell: pwsh
         run: |
           # Runners only have a basic display driver (OpenGL 1.1), which
-          # Glow rejects, so the GUI cannot start here. --serve-only runs
+          # Glow rejects, so the GUI cannot start here. droryx-host runs
           # the same host startup (DB, mDNS, HTTP) without a window; the
           # health probe below is the assertion. Renderer behaviour on
           # real Windows hardware is verified manually on a clean VM.
           $dir = Join-Path $env:RUNNER_TEMP "notes-smoke"
           New-Item -ItemType Directory -Force $dir | Out-Null
-          $proc = Start-Process .\target\debug\droryx.exe `
-            -ArgumentList '--mode','host','--serve-only','--data-dir',$dir,'--port','18788' `
+          $proc = Start-Process .\target\debug\droryx-host.exe `
+            -ArgumentList '--data-dir',$dir,'--port','18788' `
             -PassThru -WindowStyle Hidden
           $health = $null
           try {

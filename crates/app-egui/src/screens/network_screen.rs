@@ -2,7 +2,8 @@ use crate::adapter::ClinicAdapter;
 use crate::app::{NotesApp, Phase, Screen};
 use crate::components::{empty_hint, label_row};
 use crate::settings::Role;
-use lan_net::protocol::PROTOCOL_VERSION;
+use lan_net::pairing::PairStartInfo;
+use lan_net::protocol::{DeviceView, OkResponse, PROTOCOL_VERSION};
 use lan_net::{ConnectionState, LanClient, NetError};
 
 impl NotesApp {
@@ -35,10 +36,25 @@ impl NotesApp {
         ui.label("This computer owns the database. Other computers connect to it.");
         ui.add_space(8.0);
         if shared_ui::components::primary_button(ui, "Allow a new computer").clicked() {
-            if let Some(pairing) = &self.pairing {
-                let info = pairing.start();
-                self.status = "Pairing code created. It expires soon.".into();
-                self.host_pairing = Some(info);
+            match self.local_client() {
+                Some(client) => {
+                    match self.rt.block_on(client.post_json::<PairStartInfo, _>(
+                        "/api/v1/pair/start",
+                        &(),
+                        None,
+                    )) {
+                        Ok(info) => {
+                            self.status = "Pairing code created. It expires soon.".into();
+                            self.host_pairing = Some(info);
+                        }
+                        Err(e) => {
+                            self.status = format!("Could not create a pairing code: {e}");
+                        }
+                    }
+                }
+                None => {
+                    self.status = "Not connected to the local server yet.".into();
+                }
             }
         }
         if let Some(info) = &self.host_pairing {
@@ -50,14 +66,23 @@ impl NotesApp {
         self.show_devices(ui);
     }
 
+    /// The loopback client to this computer's own host process
+    /// (host/standalone roles). None for remote client role.
+    pub(crate) fn local_client(&self) -> Option<LanClient> {
+        match &self.adapter {
+            Some(ClinicAdapter::Remote(client)) => Some(client.clone()),
+            _ => None,
+        }
+    }
+
     fn show_devices(&mut self, ui: &mut egui::Ui) {
-        let Some(db) = self.host_db.clone() else {
+        let Some(client) = self.local_client() else {
             return;
         };
-        let devices = {
-            let conn = db.lock().expect("db lock poisoned");
-            lan_net::registry::list_devices(&conn).unwrap_or_default()
-        };
+        let devices: Vec<DeviceView> = self
+            .rt
+            .block_on(client.get_json("/api/v1/devices"))
+            .unwrap_or_default();
         if devices.is_empty() {
             empty_hint(ui, "No computers paired yet.");
             return;
@@ -68,12 +93,10 @@ impl NotesApp {
                 if device.revoked {
                     ui.label("revoked");
                 } else if shared_ui::components::danger_compact(ui, "Revoke").clicked() {
-                    let conn = db.lock().expect("db lock poisoned");
-                    let _ = lan_net::registry::revoke_device(
-                        &conn,
-                        &device.id,
-                        &chrono::Utc::now().to_rfc3339(),
-                    );
+                    let path = format!("/api/v1/devices/{}/revoke", device.id);
+                    let _ = self
+                        .rt
+                        .block_on(client.post_json::<OkResponse, _>(&path, &(), None));
                     self.status = format!("Revoked {}", device.name);
                 }
             });

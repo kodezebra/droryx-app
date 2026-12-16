@@ -24,15 +24,15 @@ pilot (step 3) passes.
       prescription and paying the same invoice simultaneously —
       exactly one must win; stock/balance must stay consistent.
       (`crates/app-core/tests/concurrency_race.rs` — passes.)
-- [ ] Two-instance manual run: `--serve-only` host in one data dir +
+- [ ] Two-instance manual run: `droryx-host` in one data dir +
       second instance (`--mode client --data-dir ./client-data`),
       pair by hand, run the full workflow across both windows
       (discovery, pairing UX, reconnect after host restart).
-      *Owner task (needs GUI clicks). Partially implies: serve-only
-      host smoke verified 2026-12-15 (`/api/v1/health` 200 +
-      identity, `/api/v1/patients` 401 unauthenticated, fresh DB in
-      its own data dir). The full HTTP workflow incl. pairing is
-      covered by `clinic_workflow.rs`.*
+      *Owner task (needs GUI clicks). Partially implies: host-binary
+      smoke verified 2026-12-16 (`/api/v1/health` 200 + identity,
+      `/ui` and `/api/v1/status` served, fresh DB in its own data
+      dir). The full HTTP workflow incl. pairing is covered by
+      `clinic_workflow.rs`.*
 - [x] Screen-file sizes: `queue_screen.rs` / `patients_screen.rs`
       were ~319 lines (limit ~300) — split into
       `queue_context_screen.rs` / `patient_context_screen.rs`.

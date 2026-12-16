@@ -24,16 +24,19 @@ Set-Location $root
 
 if (-not $SkipBuild) {
     Write-Host "Building release EXE..."
-    cargo build --release -p app-egui
+    cargo build --release -p app-egui -p app-host
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 }
 
 $exe = Join-Path $root "target\release\droryx.exe"
 if (-not (Test-Path $exe)) { throw "missing $exe (build first or drop -SkipBuild)" }
+$hostExe = Join-Path $root "target\release\droryx-host.exe"
+if (-not (Test-Path $hostExe)) { throw "missing $hostExe (build first or drop -SkipBuild)" }
 
 $stage = Join-Path $root "dist\windows"
 New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item $exe $stage -Force
+Copy-Item $hostExe $stage -Force
 Copy-Item (Join-Path $root "README.md"), (Join-Path $root "LICENSE") $stage -Force
 
 $iscc = $null

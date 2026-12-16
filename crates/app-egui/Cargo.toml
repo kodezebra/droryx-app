@@ -35,7 +35,7 @@ uuid.workspace = true
 [target.'cfg(windows)'.dependencies]
 eframe = { workspace = true, features = ["wgpu"] }
 rfd = "0.15"
-windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.59", features = ["Win32_System_Console", "Win32_System_Threading"] }
 
 [target.'cfg(not(windows))'.dependencies]
 eframe = { workspace = true }

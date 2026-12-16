@@ -1,7 +1,7 @@
 //! Data safety actions for the Settings screen: patients JSON
-//! export/import (works in every role, through the existing adapter)
-//! and a consistent database snapshot for computers that own the
-//! data (host/standalone).
+//! export/import in every role, through the existing adapter.
+//! (Database snapshots are taken by the host process itself via
+//! `POST /api/v1/admin/backup`.)
 //!
 //! Deliberately file-based, no file dialog dependency: exports and
 //! backups land in `<data-dir>/exports` and `<data-dir>/backups`, and
@@ -72,23 +72,6 @@ pub fn import_patients(
     Ok((ok, failed))
 }
 
-/// A consistent snapshot of the product database via SQLite `VACUUM INTO`
-/// (safe while the host server has the database open in WAL mode: the
-/// snapshot is taken in a read transaction on its own connection).
-pub fn backup_database_file(db_path: &Path, data_dir: &Path) -> Result<PathBuf, String> {
-    let dir = data_dir.join("backups");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("droryx-backup-{}.db", stamp()));
-    let conn = rusqlite::Connection::open(db_path).map_err(|e| e.to_string())?;
-    // VACUUM INTO takes a string literal, not a bound parameter.
-    let sql = format!(
-        "VACUUM INTO '{}'",
-        path.display().to_string().replace('\'', "''")
-    );
-    conn.execute_batch(&sql).map_err(|e| e.to_string())?;
-    Ok(path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,26 +112,5 @@ mod tests {
         assert_eq!(inputs.len(), 1);
         assert_eq!(inputs[0].first_name, "Jane");
         assert_eq!(inputs[0].blood_group.as_deref(), Some("O+"));
-    }
-
-    #[test]
-    fn database_backup_is_a_consistent_copy() {
-        let dir = temp_dir("db");
-        std::fs::create_dir_all(&dir).unwrap();
-        let db_path = dir.join("droryx.db");
-        {
-            let conn = rusqlite::Connection::open(&db_path).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE patients (id INTEGER PRIMARY KEY, first_name TEXT); INSERT INTO patients (first_name) VALUES ('Jane');",
-            )
-            .unwrap();
-        }
-        let backup = backup_database_file(&db_path, &dir).unwrap();
-        assert!(backup.exists());
-        let conn = rusqlite::Connection::open(&backup).unwrap();
-        let name: String = conn
-            .query_row("SELECT first_name FROM patients", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(name, "Jane");
     }
 }

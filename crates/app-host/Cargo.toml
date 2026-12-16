@@ -1,0 +1,27 @@
+[package]
+name = "app-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "droryx-host: background host server (clinic API + DB), no window"
+
+[[bin]]
+name = "droryx-host"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+app-core = { path = "../app-core" }
+lan-net = { path = "../lan-net" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+rfd = "0.15"
+windows-sys = { version = "0.59", features = ["Win32_System_Console"] }
+
+[lints]
+workspace = true

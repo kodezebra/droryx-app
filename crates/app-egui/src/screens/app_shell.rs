@@ -25,6 +25,7 @@ impl NotesApp {
             Screen::Laboratory => "Laboratory",
             Screen::Billing => "Billing & Finance",
             Screen::Accounts => "Company Accounts",
+            Screen::Staff => "Staff",
             Screen::Network => "Network",
             Screen::Settings => "Settings",
         }
@@ -88,6 +89,11 @@ impl NotesApp {
                         Screen::Accounts,
                         Icon::named("building-2").unwrap_or(Icon::CHART),
                         "Accounts",
+                    ),
+                    (
+                        Screen::Staff,
+                        Icon::named("users-round").unwrap_or(Icon::USER),
+                        "Staff",
                     ),
                 ];
                 for (screen, icon, label) in nav {
@@ -170,6 +176,7 @@ impl NotesApp {
             Screen::Laboratory => self.show_laboratory(ui),
             Screen::Billing => self.show_billing(ui),
             Screen::Accounts => self.show_accounts(ui),
+            Screen::Staff => self.show_staff(ui),
             Screen::Network => self.show_network(ui),
             Screen::Settings => self.show_settings(ui),
         });

@@ -28,5 +28,6 @@ pub mod queue_screen;
 pub mod role_picker;
 pub mod settings_screen;
 pub mod showcase_screen;
+pub mod staff_screen;
 pub mod vitals_screen;
 pub mod windows_network;

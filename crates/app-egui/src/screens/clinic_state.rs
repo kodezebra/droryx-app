@@ -9,6 +9,7 @@ use app_core::domain::clinical::{
 use app_core::domain::laboratory::{LabOrderView, LabResult, LabTest};
 use app_core::domain::patients::Patient;
 use app_core::domain::pharmacy::{MedicineStock, PrescriptionItemInput, PrescriptionView};
+use app_core::domain::staff::StaffMember;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -45,6 +46,19 @@ pub struct ClinicUi {
     pub selected_account_id: Option<Uuid>,
     pub editing_account_id: Option<Uuid>,
     pub account_invoices: Vec<InvoiceDetail>,
+
+    // Staff directory (simple HR): cached list, filters, form.
+    pub staff: Vec<StaffMember>,
+    pub selected_staff_id: Option<Uuid>,
+    pub editing_staff_id: Option<Uuid>,
+    pub staff_filter: String,
+    pub staff_status_filter: String,
+    pub staff_department_filter: String,
+    pub staff_name: String,
+    pub staff_phone: String,
+    pub staff_department: String,
+    pub staff_status: String,
+    pub staff_start_date: String,
 
     pub selected_queue_id: Option<Uuid>,
     pub selected_patient: Option<Patient>,

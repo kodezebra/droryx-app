@@ -33,6 +33,7 @@ pub enum Screen {
     Laboratory,
     Billing,
     Accounts,
+    Staff,
     Network,
     Settings,
 }
@@ -183,6 +184,9 @@ impl NotesApp {
                 lab_sample_condition: "ACCEPTABLE".to_string(),
                 lt_type: "NUMERIC".to_string(),
                 lt_specimen: "Blood".to_string(),
+                staff_status: "ACTIVE".to_string(),
+                staff_status_filter: "ALL".to_string(),
+                staff_department_filter: "ALL".to_string(),
                 ..Default::default()
             },
             needs_refresh: false,
@@ -283,6 +287,12 @@ impl NotesApp {
         }
         match adapter.list_accounts(&self.rt) {
             Ok(accounts) => self.clinic.accounts = accounts,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_staff(&self.rt) {
+            Ok(staff) => self.clinic.staff = staff,
             Err(message) => {
                 error.get_or_insert(message);
             }

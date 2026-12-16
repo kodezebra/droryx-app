@@ -9,3 +9,4 @@ pub mod laboratory_rules;
 pub mod numbering;
 pub mod patients;
 pub mod pharmacy;
+pub mod staff;

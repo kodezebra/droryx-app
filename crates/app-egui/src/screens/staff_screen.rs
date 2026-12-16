@@ -1,5 +1,5 @@
 //! Staff directory (simple HR): standard worklist table on the left
-//! (toolbar, filter chips, `data_table`), add/edit form on the
+//! (toolbar, filter dropdowns, `data_table`), add/edit form on the
 //! right. Leaving is setting status to Inactive, never deleting.
 
 use crate::app::NotesApp;
@@ -14,6 +14,44 @@ use crate::components::{
 };
 use app_core::domain::staff::{department_label, StaffInput, StaffMember, DEPARTMENTS, STATUSES};
 use uuid::Uuid;
+
+/// Compact inline filter dropdown: stored value is the code,
+/// displayed/popup text is the friendly label. Empty value shows
+/// (and selects) the first option — the "All" entry.
+fn filter_dropdown(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    options: &[(&str, &str)],
+    id_salt: &str,
+    width: f32,
+) {
+    let effective: String = if value.is_empty() {
+        options
+            .first()
+            .map(|(v, _)| (*v).to_string())
+            .unwrap_or_else(|| "ALL".to_string())
+    } else {
+        value.clone()
+    };
+    let display = options
+        .iter()
+        .find(|(v, _)| *v == effective)
+        .map(|(_, label)| *label)
+        .unwrap_or(effective.as_str());
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(display)
+        .width(width)
+        .show_ui(ui, |ui| {
+            for (option_value, label) in options {
+                if ui
+                    .selectable_label(effective.as_str() == *option_value, *label)
+                    .clicked()
+                {
+                    *value = (*option_value).to_string();
+                }
+            }
+        });
+}
 
 fn opt(text: &str) -> Option<String> {
     let trimmed = text.trim();
@@ -102,33 +140,37 @@ impl NotesApp {
                 &mut self.clinic.staff_filter,
                 "Filter name, phone or department…",
             );
-            ui.horizontal_wrapped(|ui| {
-                for (value, label) in [
-                    ("ALL", "All".to_string()),
-                    ("ACTIVE", "Active".to_string()),
-                    ("ON_LEAVE", "On leave".to_string()),
-                    ("INACTIVE", "Inactive".to_string()),
-                ] {
-                    let selected = (self.clinic.staff_status_filter.is_empty() && value == "ALL")
-                        || self.clinic.staff_status_filter == value;
-                    if ui.selectable_label(selected, label).clicked() {
-                        self.clinic.staff_status_filter = value.to_string();
-                    }
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                let mut dept_chips = vec![("ALL", "All departments".to_string())];
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Status").color(ui.visuals().weak_text_color()));
+                filter_dropdown(
+                    ui,
+                    &mut self.clinic.staff_status_filter,
+                    &[
+                        ("ALL", "All"),
+                        ("ACTIVE", "Active"),
+                        ("ON_LEAVE", "On leave"),
+                        ("INACTIVE", "Inactive"),
+                    ],
+                    "staff_status_filter",
+                    130.0,
+                );
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new("Department").color(ui.visuals().weak_text_color()));
+                let mut dept_options = vec![("ALL", "All departments".to_string())];
                 for dept in DEPARTMENTS {
-                    dept_chips.push((dept, department_label(dept)));
+                    dept_options.push((dept, department_label(dept)));
                 }
-                for (value, label) in dept_chips {
-                    let selected = (self.clinic.staff_department_filter.is_empty()
-                        && value == "ALL")
-                        || self.clinic.staff_department_filter == value;
-                    if ui.selectable_label(selected, label).clicked() {
-                        self.clinic.staff_department_filter = value.to_string();
-                    }
-                }
+                let dept_options: Vec<(&str, &str)> = dept_options
+                    .iter()
+                    .map(|(value, label)| (*value, label.as_str()))
+                    .collect();
+                filter_dropdown(
+                    ui,
+                    &mut self.clinic.staff_department_filter,
+                    &dept_options,
+                    "staff_department_filter",
+                    170.0,
+                );
             });
             ui.add_space(6.0);
             if total == 0 {

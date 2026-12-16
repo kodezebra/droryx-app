@@ -72,6 +72,7 @@ fn is_open_path(path: &str) -> bool {
         "/api/v1/health"
             | "/api/v1/info"
             | "/api/v1/auth/status"
+            | "/api/v1/auth/users"
             | "/api/v1/auth/login"
             | "/api/v1/auth/bootstrap-admin"
     ) || path.starts_with("/api/v1/pair/")

@@ -1,5 +1,7 @@
 use crate::api::AppState;
-use crate::domain::users::{AppUser, CreateUserInput, CurrentUser, LoginResult, ROLE_ADMIN};
+use crate::domain::users::{
+    AppUser, CreateUserInput, CurrentUser, LoginResult, PublicUser, ROLE_ADMIN,
+};
 use crate::error::{AppError, Result};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -39,6 +41,7 @@ pub struct ActiveInput {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/auth/status", get(status))
+        .route("/api/v1/auth/users", get(public_users))
         .route("/api/v1/auth/login", post(login))
         .route("/api/v1/auth/bootstrap-admin", post(bootstrap_admin))
         .route("/api/v1/auth/logout", post(logout))
@@ -60,6 +63,13 @@ async fn status(State(state): State<AppState>, _device: AuthedDevice) -> Result<
     Ok(Json(AuthStatus {
         needs_setup: state.clinic.users.needs_setup()?,
     }))
+}
+
+async fn public_users(
+    State(state): State<AppState>,
+    _device: AuthedDevice,
+) -> Result<Json<Vec<PublicUser>>> {
+    Ok(Json(state.clinic.users.list_public_users()?))
 }
 
 async fn login(

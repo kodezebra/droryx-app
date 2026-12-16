@@ -15,6 +15,7 @@ pub mod laboratory_patient_screen;
 pub mod laboratory_screen;
 pub mod linux_network;
 pub mod login_screen;
+pub mod login_widgets;
 pub mod network_screen;
 pub mod note_screen;
 pub mod patient_context_screen;

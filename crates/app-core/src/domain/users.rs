@@ -160,6 +160,16 @@ impl From<&AppUser> for CurrentUser {
     }
 }
 
+/// Sign-in picker row: who can be picked and how they sign in.
+/// No ids, no hashes — safe to list before authentication.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PublicUser {
+    pub username: String,
+    pub display_name: String,
+    pub role: String,
+    pub credential_kind: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CreateUserInput {
     #[serde(default)]

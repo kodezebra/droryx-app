@@ -6,7 +6,7 @@ use super::adapter::ClinicAdapter;
 use app_core::api::users::{
     ActiveInput, AuthStatus, ChangeCredentialInput, LoginInput, ResetCredentialInput,
 };
-use app_core::domain::users::{AppUser, CreateUserInput, CurrentUser, LoginResult};
+use app_core::domain::users::{AppUser, CreateUserInput, CurrentUser, LoginResult, PublicUser};
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
@@ -18,6 +18,15 @@ impl ClinicAdapter {
             }),
             Self::Remote(c) => rt
                 .block_on(c.get_json("/api/v1/auth/status"))
+                .map_err(|e| e.to_string()),
+        }
+    }
+
+    pub fn auth_users(&self, rt: &Runtime) -> Result<Vec<PublicUser>, String> {
+        match self {
+            Self::Local(s) => s.users.list_public_users().map_err(|e| e.to_string()),
+            Self::Remote(c) => rt
+                .block_on(c.get_json("/api/v1/auth/users"))
                 .map_err(|e| e.to_string()),
         }
     }

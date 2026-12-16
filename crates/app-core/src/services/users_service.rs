@@ -6,7 +6,7 @@
 use crate::db::{staff_repo, support, users_repo};
 use crate::domain::users::{
     credential_kind_for_role, validate_credential, validate_role, validate_username, AppUser,
-    CreateUserInput, CurrentUser, LoginResult, ROLE_ADMIN,
+    CreateUserInput, CurrentUser, LoginResult, PublicUser, ROLE_ADMIN,
 };
 use crate::error::{AppError, Result};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
@@ -138,6 +138,27 @@ impl UsersService {
     pub fn list_users(&self) -> Result<Vec<AppUser>> {
         let db = self.db.lock().expect("db lock poisoned");
         users_repo::list(&db)
+    }
+
+    /// Active accounts for the sign-in picker, with staff names.
+    pub fn list_public_users(&self) -> Result<Vec<PublicUser>> {
+        let db = self.db.lock().expect("db lock poisoned");
+        let staff = staff_repo::list(&db, None)?;
+        let names: std::collections::HashMap<Uuid, String> =
+            staff.into_iter().map(|m| (m.id, m.full_name)).collect();
+        Ok(users_repo::list(&db)?
+            .into_iter()
+            .filter(|u| u.active)
+            .map(|u| PublicUser {
+                display_name: u
+                    .staff_id
+                    .and_then(|id| names.get(&id).cloned())
+                    .unwrap_or_else(|| u.username.clone()),
+                username: u.username,
+                role: u.role,
+                credential_kind: u.credential_kind,
+            })
+            .collect())
     }
 
     pub fn login(&self, username: &str, credential: &str) -> Result<LoginResult> {

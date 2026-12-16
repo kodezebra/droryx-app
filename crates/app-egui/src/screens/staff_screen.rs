@@ -1,15 +1,18 @@
-//! Staff directory (simple HR): list with client-side filters on the
-//! left, add/edit form on the right. Same two-pane pattern as
-//! accounts; leaving is setting status to Inactive, never deleting.
+//! Staff directory (simple HR): standard worklist table on the left
+//! (toolbar, filter chips, `data_table`), add/edit form on the
+//! right. Leaving is setting status to Inactive, never deleting.
 
 use crate::app::NotesApp;
+use crate::components::status::status_badge;
+use crate::components::table::{
+    cell_pad, data_table, fixed, flex, header_label, header_label_right, link_cell, table_empty,
+    table_toolbar, text_cell, HEADER_HEIGHT, ROW_HEIGHT,
+};
 use crate::components::{
     combo_field, empty_hint, field, form_column, form_grid_2, pane_left_width, section_card,
     wide_enough, PANE_BREAKPOINT,
 };
-use app_core::domain::staff::{
-    department_label, status_label, StaffInput, StaffMember, DEPARTMENTS, STATUSES,
-};
+use app_core::domain::staff::{department_label, StaffInput, StaffMember, DEPARTMENTS, STATUSES};
 use uuid::Uuid;
 
 fn opt(text: &str) -> Option<String> {
@@ -56,88 +59,149 @@ impl NotesApp {
     }
 
     fn staff_table(&mut self, ui: &mut egui::Ui, max_height: f32) {
-        let selected_id = self.clinic.selected_staff_id;
         let mut open_id: Option<Uuid> = None;
-        let staff = self.clinic.staff.clone();
-        let filter = self.clinic.staff_filter.trim().to_lowercase();
+        let selected_id = self.clinic.selected_staff_id;
+        let total = self.clinic.staff.len();
+        let needle = self.clinic.staff_filter.trim().to_lowercase();
         let status_filter = self.clinic.staff_status_filter.clone();
         let dept_filter = self.clinic.staff_department_filter.clone();
+        let staff: Vec<StaffMember> = self
+            .clinic
+            .staff
+            .iter()
+            .filter(|member| {
+                if !status_filter.is_empty()
+                    && status_filter != "ALL"
+                    && member.status != status_filter
+                {
+                    return false;
+                }
+                if !dept_filter.is_empty()
+                    && dept_filter != "ALL"
+                    && member.department != dept_filter
+                {
+                    return false;
+                }
+                if needle.is_empty() {
+                    return true;
+                }
+                format!(
+                    "{} {} {}",
+                    member.full_name.to_lowercase(),
+                    member.phone.clone().unwrap_or_default().to_lowercase(),
+                    department_label(&member.department).to_lowercase(),
+                )
+                .contains(&needle)
+            })
+            .cloned()
+            .collect();
         section_card(ui, |ui| {
-            crate::components::table::table_toolbar(
+            table_toolbar(
                 ui,
-                &format!("Staff ({})", staff.len()),
+                &format!("Staff ({total})"),
                 &mut self.clinic.staff_filter,
-                "Filter staff…",
+                "Filter name, phone or department…",
             );
-            form_grid_2(ui, |cols| {
-                let mut status_options = vec!["ALL"];
-                status_options.extend(STATUSES.iter().copied());
-                combo_field(
-                    &mut cols[0],
-                    "Status",
-                    &mut self.clinic.staff_status_filter,
-                    &status_options,
-                    "staff_status_filter",
-                );
-                let mut dept_options = vec!["ALL"];
-                dept_options.extend(DEPARTMENTS.iter().copied());
-                combo_field(
-                    &mut cols[1],
-                    "Department",
-                    &mut self.clinic.staff_department_filter,
-                    &dept_options,
-                    "staff_department_filter",
-                );
+            ui.horizontal_wrapped(|ui| {
+                for (value, label) in [
+                    ("ALL", "All".to_string()),
+                    ("ACTIVE", "Active".to_string()),
+                    ("ON_LEAVE", "On leave".to_string()),
+                    ("INACTIVE", "Inactive".to_string()),
+                ] {
+                    let selected = (self.clinic.staff_status_filter.is_empty() && value == "ALL")
+                        || self.clinic.staff_status_filter == value;
+                    if ui.selectable_label(selected, label).clicked() {
+                        self.clinic.staff_status_filter = value.to_string();
+                    }
+                }
             });
-            ui.add_space(8.0);
-            if staff.is_empty() {
-                empty_hint(ui, "No staff yet. Add the first person with the form.");
+            ui.horizontal_wrapped(|ui| {
+                let mut dept_chips = vec![("ALL", "All departments".to_string())];
+                for dept in DEPARTMENTS {
+                    dept_chips.push((dept, department_label(dept)));
+                }
+                for (value, label) in dept_chips {
+                    let selected = (self.clinic.staff_department_filter.is_empty()
+                        && value == "ALL")
+                        || self.clinic.staff_department_filter == value;
+                    if ui.selectable_label(selected, label).clicked() {
+                        self.clinic.staff_department_filter = value.to_string();
+                    }
+                }
+            });
+            ui.add_space(6.0);
+            if total == 0 {
+                empty_hint(
+                    ui,
+                    "No staff yet. Add the first person with the form on the right.",
+                );
                 return;
             }
-            egui::ScrollArea::vertical()
-                .max_height(max_height)
-                .show(ui, |ui| {
+            if staff.is_empty() {
+                table_empty(ui, "No staff match this filter.");
+                return;
+            }
+            data_table(ui)
+                .column(flex().at_least(140.0))
+                .column(fixed(112.0))
+                .column(fixed(96.0))
+                .column(fixed(84.0))
+                .max_scroll_height(max_height)
+                .header(HEADER_HEIGHT, |mut header| {
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Name")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Department")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label(ui, "Status")));
+                    header.col(|ui| cell_pad(ui, |ui| header_label_right(ui, "Action")));
+                })
+                .body(|mut body| {
                     for member in &staff {
-                        if (status_filter != "ALL" && !status_filter.is_empty())
-                            && member.status != status_filter
-                        {
-                            continue;
-                        }
-                        if (dept_filter != "ALL" && !dept_filter.is_empty())
-                            && member.department != dept_filter
-                        {
-                            continue;
-                        }
-                        if !filter.is_empty() {
-                            let haystack = format!(
-                                "{} {} {} {}",
-                                member.full_name.to_lowercase(),
-                                member.phone.clone().unwrap_or_default().to_lowercase(),
-                                department_label(&member.department).to_lowercase(),
-                                status_label(&member.status).to_lowercase(),
-                            );
-                            if !haystack.contains(&filter) {
-                                continue;
-                            }
-                        }
-                        let selected = selected_id == Some(member.id);
-                        let label = format!(
-                            "{} · {}",
+                        let is_selected = selected_id == Some(member.id);
+                        let mut tip = format!(
+                            "{} · {} · {}",
                             member.full_name,
-                            department_label(&member.department)
+                            department_label(&member.department),
+                            member.status
                         );
-                        if ui.selectable_label(selected, label).clicked() {
-                            open_id = Some(member.id);
-                        }
-                        let mut sub = status_label(&member.status);
                         if let Some(phone) = &member.phone {
-                            sub.push_str(&format!(" · {phone}"));
+                            tip.push_str(&format!(" · {phone}"));
                         }
                         if let Some(start) = &member.start_date {
-                            sub.push_str(&format!(" · since {start}"));
+                            tip.push_str(&format!(" · since {start}"));
                         }
-                        ui.label(sub);
-                        ui.add_space(8.0);
+                        body.row(ROW_HEIGHT, |mut row| {
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    if link_cell(ui, &member.full_name, is_selected, &tip) {
+                                        open_id = Some(member.id);
+                                    }
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    text_cell(ui, &department_label(&member.department), false);
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    status_badge(ui, &member.status);
+                                });
+                            });
+                            row.col(|ui| {
+                                cell_pad(ui, |ui| {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if shared_ui::components::secondary_compact(ui, "Open")
+                                                .clicked()
+                                            {
+                                                open_id = Some(member.id);
+                                            }
+                                        },
+                                    );
+                                });
+                            });
+                        });
                     }
                 });
         });
@@ -147,9 +211,21 @@ impl NotesApp {
     }
 
     fn staff_form(&mut self, ui: &mut egui::Ui) {
+        let editing = self.clinic.editing_staff_id.is_some();
         egui::ScrollArea::vertical().show(ui, |ui| {
             section_card(ui, |ui| {
-                ui.label(shared_ui::components::semibold("Staff member"));
+                ui.horizontal(|ui| {
+                    ui.label(shared_ui::components::semibold(if editing {
+                        "Edit staff member"
+                    } else {
+                        "New staff member"
+                    }));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if shared_ui::components::secondary_compact(ui, "+ New staff").clicked() {
+                            self.clear_staff_form();
+                        }
+                    });
+                });
                 ui.add_space(10.0);
                 form_column(ui, 560.0, |ui| {
                     form_grid_2(ui, |cols| {
@@ -195,20 +271,10 @@ impl NotesApp {
                         "To mark someone as having left, set Status to INACTIVE and save — the record is kept.",
                     );
                     ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        if shared_ui::components::secondary_compact(ui, "New staff").clicked() {
-                            self.clear_staff_form();
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if shared_ui::components::primary_button(ui, "Save staff").clicked() {
+                            self.save_staff();
                         }
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                if shared_ui::components::primary_button(ui, "Save staff")
-                                    .clicked()
-                                {
-                                    self.save_staff();
-                                }
-                            },
-                        );
                     });
                 });
             });

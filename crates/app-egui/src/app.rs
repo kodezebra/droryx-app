@@ -34,6 +34,7 @@ pub enum Screen {
     Billing,
     Accounts,
     Staff,
+    Payroll,
     Network,
     Settings,
 }
@@ -187,6 +188,7 @@ impl NotesApp {
                 staff_status: "ACTIVE".to_string(),
                 staff_status_filter: "ALL".to_string(),
                 staff_department_filter: "ALL".to_string(),
+                payroll_period: chrono::Local::now().format("%Y-%m").to_string(),
                 ..Default::default()
             },
             needs_refresh: false,
@@ -295,6 +297,20 @@ impl NotesApp {
             Ok(staff) => self.clinic.staff = staff,
             Err(message) => {
                 error.get_or_insert(message);
+            }
+        }
+        match adapter.list_payroll_runs(&self.rt) {
+            Ok(runs) => self.clinic.payroll_runs = runs,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        if let Some(run_id) = self.clinic.selected_payroll_run_id {
+            match adapter.get_payroll_run(&self.rt, run_id) {
+                Ok(detail) => self.clinic.payroll_run_items = detail.items,
+                Err(message) => {
+                    error.get_or_insert(message);
+                }
             }
         }
         match adapter.list_lab_tests(&self.rt) {

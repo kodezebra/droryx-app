@@ -30,6 +30,9 @@ pub struct StaffMember {
     pub department: String,
     pub status: String,
     pub start_date: Option<String>,
+    /// Monthly gross salary in whole UGX (0 = not set; payroll skips).
+    #[serde(default)]
+    pub monthly_gross_ugx: i64,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -46,6 +49,9 @@ pub struct StaffInput {
     pub status: String,
     #[serde(default)]
     pub start_date: Option<String>,
+    /// Monthly gross salary in whole UGX; 0 = not set.
+    #[serde(default)]
+    pub monthly_gross_ugx: i64,
 }
 
 fn clean(value: &Option<String>, field: &str, max: usize) -> Result<Option<String>> {
@@ -97,6 +103,11 @@ pub fn validate(input: &StaffInput) -> Result<StaffInput> {
             STATUSES.join(", ")
         )));
     }
+    if input.monthly_gross_ugx < 0 {
+        return Err(AppError::validation(
+            "monthly gross salary cannot be negative",
+        ));
+    }
     let start_date = match clean(&input.start_date, "start date", 20)? {
         Some(raw) => Some(crate::domain::dates::normalize_date(&raw).map_err(|_| {
             AppError::validation("start date must be a valid date (e.g. 2026-01-15 or 15/01/2026)")
@@ -109,6 +120,7 @@ pub fn validate(input: &StaffInput) -> Result<StaffInput> {
         department,
         status,
         start_date,
+        monthly_gross_ugx: input.monthly_gross_ugx,
     })
 }
 

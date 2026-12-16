@@ -26,6 +26,7 @@ impl NotesApp {
             Screen::Billing => "Billing & Finance",
             Screen::Accounts => "Company Accounts",
             Screen::Staff => "Staff",
+            Screen::Payroll => "Payroll",
             Screen::Network => "Network",
             Screen::Settings => "Settings",
         }
@@ -94,6 +95,11 @@ impl NotesApp {
                         Screen::Staff,
                         Icon::named("users-round").unwrap_or(Icon::USER),
                         "Staff",
+                    ),
+                    (
+                        Screen::Payroll,
+                        Icon::named("wallet").unwrap_or(Icon::RECEIPT),
+                        "Payroll",
                     ),
                 ];
                 for (screen, icon, label) in nav {
@@ -177,6 +183,7 @@ impl NotesApp {
             Screen::Billing => self.show_billing(ui),
             Screen::Accounts => self.show_accounts(ui),
             Screen::Staff => self.show_staff(ui),
+            Screen::Payroll => self.show_payroll(ui),
             Screen::Network => self.show_network(ui),
             Screen::Settings => self.show_settings(ui),
         });

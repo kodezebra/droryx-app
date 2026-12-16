@@ -2,6 +2,7 @@ pub mod accounts;
 pub mod billing;
 pub mod laboratory;
 pub mod patients;
+pub mod payroll;
 pub mod pharmacy;
 pub mod staff;
 pub mod visits;
@@ -67,5 +68,6 @@ pub fn build_router(state: AppState) -> Router {
         .merge(billing::routes())
         .merge(accounts::routes())
         .merge(staff::routes())
+        .merge(payroll::routes())
         .with_state(state)
 }

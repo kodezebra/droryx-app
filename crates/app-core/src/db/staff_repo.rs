@@ -4,8 +4,8 @@ use crate::error::{AppError, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
-const COLUMNS: &str =
-    "id, full_name, phone, department, status, start_date, created_at, updated_at";
+const COLUMNS: &str = "id, full_name, phone, department, status, start_date, \
+    created_at, updated_at, monthly_gross_ugx";
 
 fn row_to_staff(row: &rusqlite::Row<'_>) -> rusqlite::Result<StaffMember> {
     Ok(StaffMember {
@@ -17,12 +17,13 @@ fn row_to_staff(row: &rusqlite::Row<'_>) -> rusqlite::Result<StaffMember> {
         start_date: row.get(5)?,
         created_at: parse_time(row.get(6)?),
         updated_at: parse_time(row.get(7)?),
+        monthly_gross_ugx: row.get(8)?,
     })
 }
 
 pub fn insert(conn: &Connection, member: &StaffMember) -> Result<()> {
     conn.execute(
-        &format!("INSERT INTO staff ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+        &format!("INSERT INTO staff ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
         params![
             member.id.to_string(),
             member.full_name,
@@ -32,6 +33,7 @@ pub fn insert(conn: &Connection, member: &StaffMember) -> Result<()> {
             member.start_date,
             member.created_at.to_rfc3339(),
             member.updated_at.to_rfc3339(),
+            member.monthly_gross_ugx,
         ],
     )?;
     Ok(())
@@ -86,7 +88,7 @@ pub fn list(conn: &Connection, search: Option<&str>) -> Result<Vec<StaffMember>>
 pub fn update(conn: &Connection, member: &StaffMember) -> Result<bool> {
     let changed = conn.execute(
         "UPDATE staff SET full_name = ?2, phone = ?3, department = ?4, status = ?5, \
-         start_date = ?6, updated_at = ?7 WHERE id = ?1",
+         start_date = ?6, updated_at = ?7, monthly_gross_ugx = ?8 WHERE id = ?1",
         params![
             member.id.to_string(),
             member.full_name,
@@ -95,6 +97,7 @@ pub fn update(conn: &Connection, member: &StaffMember) -> Result<bool> {
             member.status,
             member.start_date,
             member.updated_at.to_rfc3339(),
+            member.monthly_gross_ugx,
         ],
     )?;
     Ok(changed > 0)

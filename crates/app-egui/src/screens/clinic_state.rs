@@ -8,6 +8,7 @@ use app_core::domain::clinical::{
 };
 use app_core::domain::laboratory::{LabOrderView, LabResult, LabTest};
 use app_core::domain::patients::Patient;
+use app_core::domain::payroll::{PayrollItem, PayrollPreview, PayrollRun};
 use app_core::domain::pharmacy::{MedicineStock, PrescriptionItemInput, PrescriptionView};
 use app_core::domain::staff::StaffMember;
 use std::collections::HashMap;
@@ -59,6 +60,14 @@ pub struct ClinicUi {
     pub staff_department: String,
     pub staff_status: String,
     pub staff_start_date: String,
+    pub staff_salary: String,
+
+    // Payroll: month being previewed/run, past runs, open run detail.
+    pub payroll_period: String,
+    pub payroll_preview: Option<PayrollPreview>,
+    pub payroll_runs: Vec<PayrollRun>,
+    pub selected_payroll_run_id: Option<Uuid>,
+    pub payroll_run_items: Vec<PayrollItem>,
 
     pub selected_queue_id: Option<Uuid>,
     pub selected_patient: Option<Patient>,

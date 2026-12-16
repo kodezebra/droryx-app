@@ -19,6 +19,7 @@ pub mod note_screen;
 pub mod patient_context_screen;
 pub mod patient_register_screen;
 pub mod patients_screen;
+pub mod payroll_screen;
 pub mod pharmacy_forms;
 pub mod pharmacy_screen;
 pub mod prescription_screen;

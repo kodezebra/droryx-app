@@ -306,6 +306,13 @@ impl NotesApp {
                             "2026-01-15 (optional)",
                             false,
                         );
+                        field(
+                            &mut cols[1],
+                            "Monthly gross salary (UGX)",
+                            &mut self.clinic.staff_salary,
+                            "Whole shillings, e.g. 1200000 (optional)",
+                            false,
+                        );
                     });
                     ui.add_space(8.0);
                     shared_ui::components::caption(
@@ -337,6 +344,11 @@ impl NotesApp {
         self.clinic.staff_department.clone_from(&member.department);
         self.clinic.staff_status.clone_from(&member.status);
         self.clinic.staff_start_date = member.start_date.clone().unwrap_or_default();
+        self.clinic.staff_salary = if member.monthly_gross_ugx > 0 {
+            member.monthly_gross_ugx.to_string()
+        } else {
+            String::new()
+        };
     }
 
     fn clear_staff_form(&mut self) {
@@ -347,11 +359,25 @@ impl NotesApp {
         self.clinic.staff_department.clear();
         self.clinic.staff_status = "ACTIVE".into();
         self.clinic.staff_start_date.clear();
+        self.clinic.staff_salary.clear();
     }
 
     fn save_staff(&mut self) {
         let Some(adapter) = self.adapter.clone() else {
             return;
+        };
+        let salary_text = self.clinic.staff_salary.trim();
+        let monthly_gross_ugx = if salary_text.is_empty() {
+            0
+        } else {
+            match salary_text.parse::<i64>() {
+                Ok(v) if v >= 0 => v,
+                _ => {
+                    self.status =
+                        "Monthly gross salary must be whole shillings (0 or more).".into();
+                    return;
+                }
+            }
         };
         let input = StaffInput {
             full_name: self.clinic.staff_name.clone(),
@@ -359,6 +385,7 @@ impl NotesApp {
             department: self.clinic.staff_department.clone(),
             status: self.clinic.staff_status.clone(),
             start_date: opt(&self.clinic.staff_start_date),
+            monthly_gross_ugx,
         };
         let result = match self.clinic.editing_staff_id {
             Some(id) => adapter.update_staff(&self.rt, id, input),

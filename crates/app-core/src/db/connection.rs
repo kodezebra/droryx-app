@@ -33,6 +33,8 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("migrations/0009_laboratory.sql"))?;
     conn.execute_batch(include_str!("migrations/0010_lab_quick_comments.sql"))?;
     conn.execute_batch(include_str!("migrations/0011_staff.sql"))?;
+    conn.execute_batch(include_str!("migrations/0012_payroll.sql"))?;
+    add_int_column_if_missing(conn, "staff", "monthly_gross_ugx")?;
     add_column_if_missing(conn, "lab_tests", "quick_comments")?;
     crate::db::lab_seed::seed_catalogue(conn)?;
     crate::db::lab_seed::backfill_quick_comments(conn)?;
@@ -53,6 +55,22 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
              ON payments (account_payment_id);",
     )?;
     lan_net::registry::init_devices(conn)?;
+    Ok(())
+}
+
+/// `ALTER TABLE … ADD COLUMN … INTEGER NOT NULL DEFAULT 0` unless
+/// the column already exists (staff salary on pre-existing databases).
+fn add_int_column_if_missing(conn: &Connection, table: &str, column: &str) -> Result<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<std::result::Result<_, _>>()?;
+    if !names.iter().any(|n| n == column) {
+        conn.execute(
+            &format!("ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"),
+            [],
+        )?;
+    }
     Ok(())
 }
 

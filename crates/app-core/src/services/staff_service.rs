@@ -43,6 +43,7 @@ impl StaffService {
             department: cleaned.department,
             status: cleaned.status,
             start_date: cleaned.start_date,
+            monthly_gross_ugx: cleaned.monthly_gross_ugx,
             created_at: now,
             updated_at: now,
         };
@@ -82,6 +83,7 @@ impl StaffService {
         member.department = cleaned.department;
         member.status = cleaned.status;
         member.start_date = cleaned.start_date;
+        member.monthly_gross_ugx = cleaned.monthly_gross_ugx;
         member.updated_at = Utc::now();
         staff_repo::update(&tx, &member)?;
         support::audit(

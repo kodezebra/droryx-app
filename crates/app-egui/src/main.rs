@@ -3,6 +3,7 @@
 mod adapter;
 mod adapter_accounts;
 mod adapter_lab;
+mod adapter_payroll;
 mod adapter_pharmacy;
 mod adapter_staff;
 mod app;

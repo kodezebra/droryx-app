@@ -1,5 +1,4 @@
 use crate::settings::Role;
-use app_core::api::build_router;
 use app_core::ProductConfig;
 use lan_net::LanClient;
 use std::path::Path;
@@ -38,16 +37,32 @@ pub fn run_check(
             true,
             "none saved — first-run picker would show".into(),
         ),
-        Some(Role::Standalone) => check("role", true, "standalone (no server started)".into()),
+        Some(Role::Standalone) => check("role", true, "standalone (loopback host process)".into()),
         Some(Role::Host) => {
             let addr = config.bind_addr();
             match std::net::TcpListener::bind(addr) {
                 Ok(_) => check("host port bind", true, addr.to_string()),
-                Err(e) => check(
-                    "host port bind",
-                    false,
-                    format!("{addr}: {e} (port in use?)"),
-                ),
+                Err(e) => {
+                    // Port taken on purpose (droryx-host already
+                    // running here) is healthy — confirm via /health.
+                    let running = match LanClient::new(format!("http://127.0.0.1:{}", addr.port()))
+                    {
+                        Ok(client) => matches!(
+                            rt.block_on(client.health()),
+                            Ok(info) if info.app_id == config.lan.app_id
+                        ),
+                        Err(_) => false,
+                    };
+                    check(
+                        "host port bind",
+                        running,
+                        if running {
+                            format!("{addr}: already running (healthy)")
+                        } else {
+                            format!("{addr}: {e} (port in use?)")
+                        },
+                    );
+                }
             }
         }
         Some(Role::Client) => match client_base {
@@ -73,36 +88,4 @@ pub fn run_check(
         },
     }
     all_pass
-}
-
-/// Developer/support mode (`--serve-only --mode host`): run the host
-/// HTTP server and mDNS advertisement without opening a window.
-/// Used by CI smoke tests on GPU-less runners and for terminal
-/// debugging; end users never need it. Blocks until killed.
-pub fn serve_only(
-    rt: &Runtime,
-    config: &ProductConfig,
-    data_dir: &Path,
-    host_name: &str,
-) -> anyhow::Result<()> {
-    let (state, _router) = app_core::host::build_host(config.clone(), data_dir, host_name)?;
-    let addr = config.bind_addr();
-    let listener = rt
-        .block_on(tokio::net::TcpListener::bind(addr))
-        .map_err(|e| anyhow::anyhow!("Could not bind {addr}: {e}. Is the app already running?"))?;
-    let advertiser =
-        match lan_net::discovery::advertise(&config.lan, &state.host_id, &state.host_name) {
-            Ok(advertiser) => Some(advertiser),
-            Err(e) => {
-                tracing::warn!("mDNS unavailable, manual address still works: {e}");
-                None
-            }
-        };
-    println!("droryx serve-only listening on {addr} (Ctrl+C to stop)");
-    tracing::info!("serve-only listening on {addr}");
-    let result = rt.block_on(lan_net::server::serve_on(listener, build_router(state)));
-    if let Some(advertiser) = &advertiser {
-        advertiser.shutdown();
-    }
-    result.map_err(|e| anyhow::anyhow!("host server stopped: {e}"))
 }

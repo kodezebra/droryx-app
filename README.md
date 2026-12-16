@@ -50,12 +50,15 @@ Token storage: OS keyring when available, restricted file fallback otherwise.
   (WAL + busy timeout) is the single source of truth. Clients send
   requests; if the host is unreachable the app shows *Disconnected*
   instead of queueing writes. Never open the host DB over a file share.
-  The host window warns before closing or leaving Host role while
-  sharing, and shows a persistent “Sharing at \<LAN-IP\>:8899” banner.
+  The host window warns before leaving Host role while sharing
+  (closing the window is always safe — the host process keeps
+  serving), and shows a persistent “Sharing at \<LAN-IP\>:8899” banner.
   Discovery is continuous (hosts appear/leave live, keyed by host
   identity — a changed IP is picked up automatically), notes refresh
   in the background with backoff, and a saved client reconnects by
-  itself when its host comes back.
+  itself when its host comes back. Since 0.1.0 the server is a
+  separate `droryx-host` process: closing the window keeps sharing
+  (check `http://<host>:8899/ui` from this computer).
 - Plain HTTP on a **private** LAN is the v1 trade-off; TLS is a later step.
 
 ## Architecture
@@ -63,18 +66,22 @@ Token storage: OS keyring when available, restricted file fallback otherwise.
 ```
 Host PC                              Client PCs
 ┌─────────────────────────┐          ┌─────────────────────────┐
-│ app-egui (host role)    │          │ app-egui (client role)  │
-│  ├─ product screens     │  HTTP    │  ├─ same screens        │
-│  ├─ Axum API (app-core) │◄────────►│  └─ lan-net client      │
-│  ├─ SQLite (authoritative)         └─────────────────────────┘
-│  └─ lan-net server + mDNS advertise
+│ droryx-host (background)│          │ app-egui (client role)  │
+│  ├─ Axum API (app-core) │  HTTP    │  ├─ same screens        │
+│  ├─ SQLite (authoritative)◄───────►│  └─ lan-net client      │
+│  ├─ lan-net server + mDNS advertise└─────────────────────────┘
+│  └─ /ui server page (loopback)     ▲ loopback HTTP
+└─────────────────────────┘          │
+┌─────────────────────────┐          │
+│ app-egui (host/standalone window)─┘  (window only; spawns/attaches host)
 └─────────────────────────┘
-Standalone role: app-egui + app-core only, no server at all.
+Standalone role: window + loopback-only droryx-host (no LAN, no mDNS).
 ```
 
 - **Stack:** Rust, `tokio` + `axum` + `reqwest` (rustls), `rusqlite`
   (bundled SQLite), `serde`, `uuid`, `tracing`, and `egui`/`eframe`
-  for one small native binary on Windows/Linux. No broker, no custom
+  for the window on Windows/Linux; the server runs as the sibling
+  `droryx-host` background binary. No broker, no custom
   TCP protocol. On Windows the UI renders with **wgpu (D3D12)** — Windows
   ships a WARP software adapter, so it opens even with no vendor graphics
   driver (where Glow fails: Microsoft's basic driver is OpenGL 1.1 only).
@@ -107,7 +114,8 @@ Standalone role: app-egui + app-core only, no server at all.
 |---|---|
 | `crates/lan-net` | Shared and reusable: discovery, server/client bootstrap, pairing, device tokens, connection state. No product code. Optional egui widgets behind the `egui-ui` feature. |
 | `crates/app-core` | This product (clinic): `domain/` (patients, encounters/clinical, pharmacy, billing, numbering), `db/` (versioned migrations + repositories), `services/` (host-side business rules), `api/` (HTTP routes). |
-| `crates/app-egui` | Desktop binary `droryx`: picker, host/client/standalone in one executable. Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
+| `crates/app-egui` | Desktop binary `droryx`: picker + screens (HTTP client only since 0.1.0). Screens under `src/screens/`; settings/startup/logging in `src/settings.rs`, `src/startup.rs`, `src/logging.rs`. |
+| `crates/app-host` | Background binary `droryx-host`: Axum API + SQLite + mDNS + `/ui` server page, `--loopback-only` for standalone. Spawned detached by the window; survives window close. |
 | `crates/shared-ui` | Shared visual system, presentation only: design tokens (`Rgb`/`Palette`, WCAG-derived accent ink), theme + Inter/JetBrains fonts, widget primitives, Lucide icon vocabulary, and shell regions (rail/sidebar/status/workspace), behind the `widgets`/`icons`/`shell` cargo features. No entry-point ownership — the app keeps window/renderer/startup. Product palette values live in `app-egui/src/theme.rs`. Run the showcase with `cargo run -- --showcase`. |
 
 Product identity (app id, mDNS service name, port, db filename) lives in one
@@ -124,7 +132,8 @@ cargo run -- --check # support diagnostics, no window needed
 
 Developer overrides (never needed by end users): `--mode host|client|standalone`,
 `--data-dir PATH`, `--port N`, `--name LABEL`, `--host URL`,
-`--serve-only` (host server without a window, for terminal debugging/CI),
+the `droryx-host` binary (host server without a window, for terminal
+debugging/CI; the window spawns it automatically),
 and `--renderer glow|wgpu` (Windows support override). To test
 host + client on one machine:
 

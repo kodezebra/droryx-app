@@ -22,5 +22,8 @@ tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
+[dev-dependencies]
+tower = "0.5"
+
 [lints]
 workspace = true

@@ -15,6 +15,7 @@ pub fn build_state_with_connection(
     conn: Connection,
     host_name: impl Into<String>,
     host_id: impl Into<String>,
+    data_dir: PathBuf,
 ) -> AppState {
     let db = Arc::new(Mutex::new(conn));
     AppState {
@@ -24,6 +25,13 @@ pub fn build_state_with_connection(
         config,
         host_id: host_id.into(),
         host_name: host_name.into(),
+        data_dir,
+        started_at: std::time::Instant::now(),
+        started_at_wall: chrono::Utc::now(),
+        listen_addr: Arc::new(std::sync::RwLock::new(None)),
+        loopback_only: false,
+        shutdown: Arc::new(tokio::sync::Notify::new()),
+        shutdown_requested: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     }
 }
 
@@ -36,7 +44,14 @@ pub fn build_state(
     db::init_schema(&conn)?;
     let host_id = host_id_for(db_path.parent().unwrap_or(Path::new(".")))?;
     Ok(build_state_with_connection(
-        config, conn, host_name, host_id,
+        config,
+        conn,
+        host_name,
+        host_id,
+        db_path
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(|| PathBuf::from(".")),
     ))
 }
 
@@ -49,6 +64,7 @@ pub fn build_state_in_memory(config: ProductConfig) -> AppState {
         conn,
         "Test Host",
         "11111111-1111-1111-1111-111111111111",
+        PathBuf::from("."),
     )
 }
 
@@ -57,8 +73,20 @@ pub fn build_host(
     data_dir: &Path,
     host_name: impl Into<String>,
 ) -> Result<(AppState, Router)> {
+    build_host_with_mode(config, data_dir, host_name, false)
+}
+
+/// Host with explicit mode: `loopback_only` (standalone) binds and
+/// serves only on this machine — no LAN listener, no mDNS.
+pub fn build_host_with_mode(
+    config: ProductConfig,
+    data_dir: &Path,
+    host_name: impl Into<String>,
+    loopback_only: bool,
+) -> Result<(AppState, Router)> {
     let db_path = config.db_path(data_dir);
-    let state = build_state(config, &db_path, host_name)?;
+    let mut state = build_state(config, &db_path, host_name)?;
+    state.loopback_only = loopback_only;
     let router = build_router(state.clone());
     Ok((state, router))
 }

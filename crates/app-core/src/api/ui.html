@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DrOryx server</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 44rem; padding: 0 1rem; color: #1a1a1a; }
+  table { border-collapse: collapse; width: 100%; margin-top: .5rem; }
+  th, td { border: 1px solid #ccc; padding: .4rem .6rem; text-align: left; font-size: .95rem; }
+  button { font-size: 1rem; padding: .5rem 1rem; margin: .25rem .5rem .25rem 0; }
+  .muted { color: #666; } .err { color: #b00020; }
+  code { background: #f2f2f2; padding: .1rem .3rem; }
+</style>
+</head>
+<body>
+<h1>DrOryx server</h1>
+<p id="summary" class="muted">Loading…</p>
+
+<h2>Allow a new computer</h2>
+<p class="muted">Creates a 6-digit pairing code (expires in 2 minutes).</p>
+<button id="pairBtn" type="button">Create pairing code</button>
+<p id="pairOut" aria-live="polite"></p>
+
+<h2>Paired computers</h2>
+<div id="devices" class="muted">Open this page on the host computer to see device names.</div>
+
+<h2>Data</h2>
+<button id="backupBtn" type="button">Back up database</button>
+<button id="shutdownBtn" type="button">Shut down server</button>
+<p id="actionOut" aria-live="polite"></p>
+<p class="muted">Closing this page does nothing. “Shut down” stops sharing until DrOryx is opened again.</p>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmtUptime = s => s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s";
+async function refresh() {
+  try {
+    const r = await fetch("/api/v1/status");
+    if (!r.ok) throw new Error("status " + r.status);
+    const s = await r.json();
+    $("summary").textContent =
+      `${s.host_name} · version ${s.app_version} · listening on ${s.listen_addr || "?"} · ` +
+      `up ${fmtUptime(s.uptime_secs)} · ${s.paired_count} paired (${s.active_count} active)` +
+      (s.loopback_only ? " · standalone (this computer only)" : "");
+    if (s.devices && s.devices.length) {
+      const rows = s.devices.map(d =>
+        `<tr><td></td><td>${d.revoked ? "revoked" : "paired"}</td><td>${d.last_seen_at || "never"}</td></tr>`);
+      $("devices").innerHTML = "<table><tr><th>Computer</th><th>State</th><th>Last seen</th></tr>" + rows.join("") + "</table>";
+      // text-safe: fill names via textContent on the first column cells
+      [...$("devices").querySelectorAll("tr")].slice(1).forEach((tr, i) => { tr.cells[0].textContent = s.devices[i].name; });
+    }
+  } catch (e) { $("summary").textContent = "Could not reach the server: " + e.message; }
+}
+async function act(id, url, okMsg) {
+  $(id).textContent = "Working…";
+  try {
+    const r = await fetch(url, { method: "POST" });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || ("status " + r.status));
+    return body;
+  } catch (e) { $(id).innerHTML = ""; $(id).textContent = "Failed: " + e.message + " (actions work only on the host computer)"; throw e; }
+}
+$("pairBtn").onclick = async () => {
+  const code = await act("pairOut", "/api/v1/pair/start").catch(() => null);
+  if (code) $("pairOut").innerHTML = "Pairing code: <code></code> — enter it on the new computer within 2 minutes.";
+  if (code) $("pairOut").querySelector("code").textContent = code.code;
+};
+$("backupBtn").onclick = async () => {
+  const r = await act("actionOut", "/api/v1/admin/backup").catch(() => null);
+  if (r) $("actionOut").textContent = "Backup saved to " + r.path;
+};
+$("shutdownBtn").onclick = async () => {
+  if (!confirm("Shut down the DrOryx server? Other computers will disconnect.")) return;
+  await act("actionOut", "/api/v1/admin/shutdown").catch(() => null);
+  $("actionOut").textContent = "Server shutting down. Open DrOryx on this computer to start it again.";
+};
+refresh(); setInterval(refresh, 2000);
+</script>
+</body>
+</html>

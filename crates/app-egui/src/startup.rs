@@ -6,10 +6,12 @@ use crate::adapter::ClinicAdapter;
 use crate::app::{NotesApp, Phase, Screen};
 use crate::background::retry_delay;
 use crate::settings::Role;
-use app_core::api::build_router;
-use app_core::AppState;
 use lan_net::discovery;
+use lan_net::protocol::{AdminActionResponse, StatusInfo};
 use lan_net::{ConnectionState, LanClient};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 pub(crate) struct ConnectOutcome {
     pub client: Option<LanClient>,
@@ -38,111 +40,194 @@ impl NotesApp {
         }
     }
 
-    pub(crate) fn ensure_local_state(&mut self) -> Result<AppState, String> {
-        if let Some(state) = &self.local_state {
-            return Ok(state.clone());
+    /// Candidate loopback URLs for the local host process: the
+    /// configured port first, then the port recorded in
+    /// `host-addr.txt` (the host falls back to a free port when
+    /// the configured one is taken).
+    fn local_base_urls(&self) -> Vec<String> {
+        let mut urls = vec![format!("http://127.0.0.1:{}", self.config.lan.port)];
+        if let Ok(text) = std::fs::read_to_string(self.data_dir.join("host-addr.txt")) {
+            if let Some(port) = text.trim().rsplit(':').next() {
+                let url = format!("http://127.0.0.1:{port}");
+                if !urls.contains(&url) {
+                    urls.push(url);
+                }
+            }
         }
-        let (state, _router) =
-            app_core::host::build_host(self.config.clone(), &self.data_dir, self.local_host_name())
-                .map_err(|e| e.to_string())?;
-        self.local_state = Some(state.clone());
-        Ok(state)
+        urls
     }
 
-    fn stop_server(&mut self) {
-        self.host_port = None;
-        if let Some(handle) = self.server_handle.take() {
-            handle.abort();
+    fn probe_local_status(&self, base_url: &str) -> Option<StatusInfo> {
+        let client = LanClient::new(base_url.to_string()).ok()?;
+        self.rt.block_on(async move {
+            tokio::time::timeout(
+                Duration::from_secs(2),
+                client.get_json::<StatusInfo>("/api/v1/status"),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+        })
+    }
+
+    fn probe_any_local_host(&self) -> Option<(String, StatusInfo)> {
+        for base in self.local_base_urls() {
+            if let Some(status) = self.probe_local_status(&base) {
+                return Some((base, status));
+            }
         }
-        if let Some(advertiser) = self._advertiser.take() {
-            advertiser.shutdown();
+        None
+    }
+
+    fn shutdown_local_host(&self, base_url: &str) {
+        if let Ok(client) = LanClient::new(base_url.to_string()) {
+            self.rt.block_on(async move {
+                let _ = client
+                    .post_json::<AdminActionResponse, _>("/api/v1/admin/shutdown", &(), None)
+                    .await;
+            });
+        }
+        // Wait (briefly) for the port to go quiet so a respawn in
+        // the other mode binds the configured port cleanly.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while std::time::Instant::now() < deadline && self.probe_local_status(base_url).is_some() {
+            std::thread::sleep(Duration::from_millis(150));
         }
     }
 
-    fn start_server(&mut self, state: AppState) -> Result<(), String> {
-        if self.server_handle.is_some() {
-            return Ok(());
-        }
-        let addr = self.config.bind_addr();
-        // Bind synchronously: a port clash must surface now (dialog or
-        // picker message), not as a silently dead background task.
-        // If the configured port is taken, fall back to a free one and
-        // advertise the actual port (clients learn it via mDNS).
-        let listener = match self.rt.block_on(tokio::net::TcpListener::bind(addr)) {
-            Ok(listener) => listener,
-            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-                tracing::warn!(
-                    "port {} already in use, using a free port: {e}",
-                    addr.port()
-                );
-                self.rt
-                    .block_on(tokio::net::TcpListener::bind("0.0.0.0:0"))
-                    .map_err(|e| format!("Could not start sharing: {e}"))?
-            }
-            Err(e) => {
-                return Err(format!(
-                    "Could not start sharing on {addr}: {e}. Is the app already running?"
-                ));
-            }
+    fn host_exe_path(&self) -> Option<PathBuf> {
+        let exe_name = if cfg!(windows) {
+            "droryx-host.exe"
+        } else {
+            "droryx-host"
         };
-        let actual_port = listener
-            .local_addr()
-            .map(|a| a.port())
-            .unwrap_or(self.config.lan.port);
-        self.host_port = Some(actual_port);
-        let mut advertise_config = self.config.lan.clone();
-        advertise_config.port = actual_port;
-        match discovery::advertise(&advertise_config, &state.host_id, &state.host_name) {
-            Ok(advertiser) => self._advertiser = Some(advertiser),
-            Err(e) => {
-                tracing::warn!("mDNS unavailable, manual address still works: {e}");
-            }
+        let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+        let candidate = dir.join(exe_name);
+        candidate.exists().then_some(candidate)
+    }
+
+    fn spawn_local_host(&self, standalone: bool) -> Result<(), String> {
+        let exe = self.host_exe_path().ok_or_else(|| {
+            "Could not find the server program (droryx-host) next to this app.              In development, build it first: cargo build -p app-host"
+                .to_string()
+        })?;
+        let _ = std::fs::create_dir_all(&self.data_dir);
+        let log_path = self.data_dir.join("host.log");
+        let stdout_file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+            .map_err(|e| format!("Could not open host log: {e}"))?;
+        let stderr_file = stdout_file
+            .try_clone()
+            .map_err(|e| format!("Could not open host log: {e}"))?;
+        let mut cmd = Command::new(exe);
+        cmd.arg("--data-dir")
+            .arg(&self.data_dir)
+            .arg("--port")
+            .arg(self.config.lan.port.to_string())
+            .arg("--name")
+            .arg(self.local_host_name());
+        if standalone {
+            cmd.arg("--loopback-only");
         }
-        let router = build_router(state);
-        let handle = self.rt.spawn(async move {
-            if let Err(e) = lan_net::server::serve_on(listener, router).await {
-                tracing::error!("host server stopped: {e}");
-            }
-        });
-        self.server_handle = Some(handle);
+        cmd.stdin(Stdio::null())
+            .stdout(stdout_file)
+            .stderr(stderr_file);
+        // Detached: closing this window must never stop the host.
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(windows_sys::Win32::System::Threading::CREATE_NEW_PROCESS_GROUP);
+        }
+        cmd.spawn()
+            .map_err(|e| format!("Could not start the server: {e}"))?;
         Ok(())
     }
 
-    fn apply_local_state(&mut self, state: &AppState, standalone: bool) {
-        self.pairing = Some(state.pairing.clone());
-        self.host_db = Some(state.db.clone());
-        self.adapter = Some(ClinicAdapter::Local(crate::adapter::LocalServices::new(
-            state.clinic.clone(),
-        )));
+    fn wait_for_local_host(&self, standalone: bool) -> Result<(String, StatusInfo), String> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Some((base, status)) = self.probe_any_local_host() {
+                if status.loopback_only == standalone {
+                    return Ok((base, status));
+                }
+                return Err(
+                    "Another DrOryx server is already running on this computer in the                      other mode. Close it via its server page, then try again."
+                        .to_string(),
+                );
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err(
+                    "The server did not start in time. Details are in host.log in the                      data folder."
+                        .to_string(),
+                );
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    fn ensure_local_host(&self, standalone: bool) -> Result<(String, StatusInfo), String> {
+        if let Some((base, status)) = self.probe_any_local_host() {
+            if status.loopback_only == standalone {
+                return Ok((base, status));
+            }
+            self.shutdown_local_host(&base);
+        }
+        self.spawn_local_host(standalone)?;
+        self.wait_for_local_host(standalone)
+    }
+
+    fn enter_local_role(&mut self, standalone: bool) -> Result<(), String> {
+        let (base_url, status) = self.ensure_local_host(standalone)?;
+        let client = LanClient::new(base_url.clone()).map_err(|e| e.to_string())?;
+        self.adapter = Some(ClinicAdapter::Remote(client));
         self.is_host = !standalone;
         self.is_standalone = standalone;
+        self.host_port = status
+            .listen_addr
+            .as_deref()
+            .and_then(|addr| addr.rsplit(':').next())
+            .and_then(|port| port.parse().ok());
+        self.host_lan_ip = if standalone {
+            None
+        } else {
+            discovery::primary_local_ip().map(|ip| ip.to_string())
+        };
+        self.connection = ConnectionState::Connected {
+            base_url,
+            host_name: status.host_name.clone(),
+            device_id: "host-local".into(),
+        };
+        self.settings.role = Some(if standalone {
+            Role::Standalone
+        } else {
+            Role::Host
+        });
+        self.settings.host_name = status.host_name.clone();
+        self.needs_refresh = true;
+        Ok(())
     }
 
     pub(crate) fn enter_host(&mut self) -> Result<(), String> {
-        let state = self.ensure_local_state()?;
-        self.start_server(state.clone())?;
-        self.host_lan_ip = discovery::primary_local_ip().map(|ip| ip.to_string());
-        self.apply_local_state(&state, false);
-        self.connection = ConnectionState::Connected {
-            base_url: format!("http://127.0.0.1:{}", self.config.lan.port),
-            host_name: state.host_name.clone(),
-            device_id: "host".into(),
-        };
-        self.settings.role = Some(Role::Host);
-        self.settings.host_name = state.host_name.clone();
-        self.needs_refresh = true;
-        Ok(())
+        self.enter_local_role(false)
     }
 
     pub(crate) fn enter_standalone(&mut self) -> Result<(), String> {
-        let state = self.ensure_local_state()?;
-        self.stop_server();
-        self.apply_local_state(&state, true);
-        self.connection = ConnectionState::Standalone;
-        self.settings.role = Some(Role::Standalone);
-        self.settings.host_name = state.host_name.clone();
-        self.needs_refresh = true;
-        Ok(())
+        self.enter_local_role(true)
+    }
+
+    /// Ask the local host process to stop (role switch away from
+    /// host/standalone). Best-effort: a dead probe is fine.
+    fn stop_local_host(&self) {
+        if let Some((base, _)) = self.probe_any_local_host() {
+            self.shutdown_local_host(&base);
+        }
     }
 
     pub(crate) fn disconnect_from_host(&mut self) {
@@ -161,11 +246,11 @@ impl NotesApp {
     }
 
     pub(crate) fn back_to_picker(&mut self) {
-        self.stop_server();
-        self.local_state = None;
-        self.pairing = None;
-        self.host_db = None;
+        self.stop_local_host();
         self.adapter = None;
+        self.current_user = None;
+        self.session_token = None;
+        self.host_port = None;
         self.is_host = false;
         self.is_standalone = false;
         self.settings.role = None;

@@ -49,6 +49,34 @@ impl ErrorBody {
     }
 }
 
+/// Host self-description for the local console (`/ui`) and for UI
+/// processes deciding whether a loopback host is already running
+/// and in which mode. Device *names* are only populated for
+/// loopback callers; LAN callers get counts only.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StatusInfo {
+    pub app_id: String,
+    pub host_id: String,
+    pub host_name: String,
+    pub app_version: String,
+    pub protocol_version: u32,
+    pub started_at: String,
+    pub uptime_secs: u64,
+    pub listen_addr: Option<String>,
+    pub loopback_only: bool,
+    pub paired_count: usize,
+    pub active_count: usize,
+    pub devices: Vec<DeviceView>,
+}
+
+/// Response of loopback-only admin actions (backup, shutdown).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AdminActionResponse {
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OkResponse {
     pub ok: bool,

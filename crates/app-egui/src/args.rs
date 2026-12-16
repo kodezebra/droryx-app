@@ -33,8 +33,6 @@ pub struct Args {
     pub host_url: Option<String>,
     pub name: Option<String>,
     pub check: bool,
-    /// Developer/support mode: run the host server without a window.
-    pub serve_only: bool,
     /// Support override; default is wgpu on Windows, glow elsewhere.
     pub renderer: Option<RendererChoice>,
     /// Developer override: show the shared-ui showcase instead of the app.
@@ -64,11 +62,10 @@ pub fn parse() -> Result<Args> {
             "--host" => args.host_url = Some(value("--host")?),
             "--name" => args.name = Some(value("--name")?),
             "--check" => args.check = true,
-            "--serve-only" => args.serve_only = true,
             "--showcase" => args.showcase = true,
             "--renderer" => args.renderer = Some(RendererChoice::parse(&value("--renderer")?)?),
             "-h" | "--help" => {
-                println!("Usage: droryx [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--serve-only] [--showcase] [--renderer glow|wgpu]");
+                println!("Usage: droryx [--mode host|client|standalone] [--port N] [--data-dir PATH] [--host URL] [--name LABEL] [--check] [--showcase] [--renderer glow|wgpu]");
                 println!("End users need no flags: the first-run picker sets everything up.");
                 std::process::exit(0);
             }

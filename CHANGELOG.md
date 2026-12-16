@@ -17,6 +17,32 @@ semver tags on `main` (`AGENTS.md`); in `0.x`, patch = fixes, minor = features.
   catalogue" to also add the entry for future searches (Clinician/
   Admin only, deduped, audit-logged).
 
+## 0.1.0 — 2026-12-16
+
+### Changed — host/UI split (branch `refactor/host-ui-split`)
+
+- The embedded server moved out of the window into a background
+  binary, `droryx-host` (new crate `app-host`): it owns the
+  database, the Axum API, mDNS advertising, and a loopback web
+  console at `/ui` (status, pairing code, backup, shutdown).
+  Closing the app window no longer stops sharing; the picker
+  spawns the host detached and the window talks to it over HTTP
+  (loopback for Host/Standalone, LAN client flow unchanged).
+- Standalone now also runs the host process, bound to loopback
+  only (`--loopback-only`: no LAN listener, no mDNS, no firewall
+  prompt). Role switches shut the old mode down and respawn.
+- Additive API: `GET /status` + `/api/v1/status`, loopback-gated
+  `POST /api/v1/admin/backup|shutdown`, and
+  `POST /api/v1/pair/start` (host-local device only — a paired
+  remote device cannot mint pairing codes).
+- Removed: `--serve-only` on the window binary (superseded by
+  `droryx-host`); in-process SQLite access from the UI
+  (pairing/devices/backup are HTTP now). Wire protocol stays
+  `/api/v1`; existing clients are unaffected.
+- Deferred (later branches): async UI job dispatcher (no UI
+  blocking I/O), tray/autostart, browser `/m/*` pages, crate
+  rename `app-egui` → `app-ui`.
+
 ## 0.0.1 — 2026-12-16
 
 Imported from the Rust Desktop Starter as a clean history at version `0.0.0`.

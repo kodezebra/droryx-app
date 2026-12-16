@@ -13,7 +13,7 @@ use app_core::domain::patients::Patient;
 use lan_net::connection::ConnectionState;
 use lan_net::discovery::Browser;
 use lan_net::LanClient;
-use std::collections::{BTreeMap, HashSet};
+
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -50,7 +50,6 @@ impl NotesApp {
         self.poll_refresh_outcome();
         self.maybe_poll_patients();
         self.maybe_retry_connection();
-        self.check_new_devices();
     }
 
     pub(crate) fn ensure_browsing(&mut self) {
@@ -166,45 +165,6 @@ impl NotesApp {
             if Instant::now() >= at {
                 self.next_connect_retry = None;
                 self.attempt_saved_connection();
-            }
-        }
-    }
-
-    fn check_new_devices(&mut self) {
-        if !self.is_host {
-            return;
-        }
-        if let Some(last) = self.last_device_check {
-            if last.elapsed() < Duration::from_secs(5) {
-                return;
-            }
-        }
-        self.last_device_check = Some(Instant::now());
-        let Some(db) = self.host_db.clone() else {
-            return;
-        };
-        let devices = {
-            let conn = db.lock().expect("db lock poisoned");
-            lan_net::registry::list_devices(&conn).unwrap_or_default()
-        };
-        let current: BTreeMap<String, String> = devices
-            .into_iter()
-            .filter(|d| !d.revoked)
-            .map(|d| (d.id, d.name))
-            .collect();
-        match &self.device_ids_seen {
-            None => {
-                self.device_ids_seen = Some(current.keys().cloned().collect());
-            }
-            Some(seen) => {
-                for (id, name) in &current {
-                    if !seen.contains(id) {
-                        self.status = format!("{name} connected.");
-                    }
-                }
-                let mut updated: HashSet<String> = current.keys().cloned().collect();
-                updated.extend(seen.iter().cloned());
-                self.device_ids_seen = Some(updated);
             }
         }
     }

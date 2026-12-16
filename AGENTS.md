@@ -6,7 +6,7 @@
 ## File-Scoped Commands
 | Task | Command |
 |---|---|
-| Test one crate | `cargo test -p lan-net` / `-p app-core` / `-p app-egui` |
+| Test one crate | `cargo test -p lan-net` / `-p app-core` / `-p app-egui` / `-p app-host` |
 | Lint one crate | `cargo clippy -p <crate> --all-targets -- -D warnings` |
 | Run app (first-run picker if unset) | `cargo run` |
 | Second instance for testing | `cargo run -- --mode client --data-dir ./client-data` |
@@ -15,7 +15,8 @@
 ## Layout
 - `crates/lan-net` — shared, reusable LAN layer (discovery, server/client, pairing, tokens). No product domain, no egui screens, no product schema.
 - `crates/app-core` — this product only: `domain/`, `db/`, `services/`, `api/`. Example code lives in `notes` modules; replace for a real product.
-- `crates/app-egui` — binary UI only. Screens in `src/screens/`, shared widgets in `src/components/`. Role picker/settings/startup/logging live in `src/screens/role_picker.rs`, `src/settings.rs`, `src/startup.rs`, `src/logging.rs` — end users never pass CLI flags; `--mode/--port/--data-dir` are developer overrides only.
+- `crates/app-egui` — binary UI only (no server/DB ownership since 0.1.0: it spawns or attaches to the sibling `droryx-host` and talks HTTP, loopback for host/standalone). Screens in `src/screens/`, shared widgets in `src/components/`. Role picker/settings/startup/logging live in `src/screens/role_picker.rs`, `src/settings.rs`, `src/startup.rs`, `src/logging.rs` — end users never pass CLI flags; `--mode/--port/--data-dir` are developer overrides only.
+- `crates/app-host` — binary `droryx-host`: background server process (clinic API + SQLite + mDNS + `/ui` status page). The UI spawns it detached on Host/Standalone picker choices; closing the window never stops it. `--loopback-only` = standalone mode (127.0.0.1 bind, no mDNS).
 - Product config (app id, service name, port, db name) lives in one place: `crates/app-core/src/config.rs`.
 - Keep files one responsibility each; aim ≤ ~300 lines, up to ~500 is fine when the file is cohesive — split by responsibility, not by line count alone, and never sacrifice readability to hit a number; `lib.rs`/`main.rs` are wiring only.
 

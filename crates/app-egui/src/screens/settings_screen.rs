@@ -123,13 +123,23 @@ impl NotesApp {
                     );
                     ui.add_space(6.0);
                     if ui::secondary_button(ui, "Back up database").clicked() {
-                        let db_path = self.config.db_path(&self.data_dir);
-                        self.status = match crate::backup::backup_database_file(
-                            &db_path,
-                            &self.data_dir,
-                        ) {
-                            Ok(path) => format!("Database backed up to {}", path.display()),
-                            Err(e) => format!("Backup failed: {e}"),
+                        // The host process owns the database now:
+                        // ask it for the snapshot over loopback.
+                        self.status = match self.local_client() {
+                            Some(client) => match self.rt.block_on(
+                                client.post_json::<lan_net::protocol::AdminActionResponse, _>(
+                                    "/api/v1/admin/backup",
+                                    &(),
+                                    None,
+                                ),
+                            ) {
+                                Ok(resp) => format!(
+                                    "Database backed up to {}",
+                                    resp.path.as_deref().unwrap_or("(unknown path)")
+                                ),
+                                Err(e) => format!("Backup failed: {e}"),
+                            },
+                            None => "Not connected to the local server yet.".into(),
                         };
                     }
                 } else {

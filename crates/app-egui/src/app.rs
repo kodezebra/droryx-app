@@ -2,18 +2,15 @@ use crate::adapter::ClinicAdapter;
 use crate::screens::clinic_state::ClinicUi;
 use crate::settings::{Role, Settings};
 use crate::startup::ConnectOutcome;
-use app_core::{AppState, ProductConfig};
-use lan_net::discovery::{Advertiser, Browser, DiscoveredHost};
-use lan_net::pairing::{PairStartInfo, PairingService};
+use app_core::ProductConfig;
+use lan_net::discovery::{Browser, DiscoveredHost};
+use lan_net::pairing::PairStartInfo;
 use lan_net::store::default_token_store;
 use lan_net::{ConnectionState, TokenStore};
-use rusqlite::Connection;
-use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc};
 use std::time::Instant;
 use tokio::runtime::Runtime;
-use tokio::task::JoinHandle;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -40,11 +37,11 @@ pub enum Screen {
     Settings,
 }
 
-/// Destructive transitions that need explicit confirmation while
-/// this computer is hosting (closing the window, stopping sharing).
+/// Transitions that stop sharing need explicit confirmation while
+/// this computer is hosting (closing the window does not stop the
+/// separate host process).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ConfirmAction {
-    CloseWindow,
     Standalone,
     Picker,
 }
@@ -61,12 +58,6 @@ pub struct NotesApp {
     pub(crate) device_id: String,
     pub(crate) device_name: String,
     pub(crate) token_store: Arc<dyn TokenStore>,
-    pub(crate) local_state: Option<AppState>,
-    pub(crate) pairing: Option<Arc<PairingService>>,
-    pub(crate) host_db: Option<Arc<Mutex<Connection>>>,
-    /// Kept alive while this host advertises on mDNS.
-    pub(crate) _advertiser: Option<Advertiser>,
-    pub(crate) server_handle: Option<JoinHandle<()>>,
     pub(crate) adapter: Option<ClinicAdapter>,
     /// Signed-in app user + session token (device pairing is separate).
     pub(crate) current_user: Option<app_core::domain::users::CurrentUser>,
@@ -90,14 +81,11 @@ pub struct NotesApp {
     pub(crate) last_poll_at: Option<Instant>,
     pub(crate) poll_failures: u32,
     pub(crate) last_contact_at: Option<Instant>,
-    pub(crate) last_device_check: Option<Instant>,
-    pub(crate) device_ids_seen: Option<HashSet<String>>,
     pub(crate) connect_failures: u32,
     pub(crate) next_connect_retry: Option<Instant>,
     pub(crate) host_lan_ip: Option<String>,
     pub(crate) host_port: Option<u16>,
     pub(crate) confirm_action: Option<ConfirmAction>,
-    pub(crate) bypass_close_confirm: bool,
     pub(crate) manual_url: String,
     pub(crate) selected_base_url: String,
     pub(crate) pair_code: String,
@@ -180,11 +168,6 @@ impl NotesApp {
             device_id,
             device_name: label,
             token_store,
-            local_state: None,
-            pairing: None,
-            host_db: None,
-            _advertiser: None,
-            server_handle: None,
             adapter: None,
             current_user: None,
             session_token: None,
@@ -223,14 +206,11 @@ impl NotesApp {
             last_poll_at: None,
             poll_failures: 0,
             last_contact_at: None,
-            last_device_check: None,
-            device_ids_seen: None,
             connect_failures: 0,
             next_connect_retry: None,
             host_lan_ip: None,
             host_port: None,
             confirm_action: None,
-            bypass_close_confirm: false,
             manual_url: initial_url,
             selected_base_url,
             pair_code: String::new(),
@@ -428,16 +408,8 @@ impl eframe::App for NotesApp {
     // egui 0.36 hands the app a root `Ui`; panels nest inside it
     // top, bottom, then central (the stride ui-shell pattern).
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let close_requested = ui.ctx().input(|i| i.viewport().close_requested());
-        if close_requested
-            && self.is_host
-            && !self.bypass_close_confirm
-            && self.confirm_action.is_none()
-        {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.confirm_action = Some(ConfirmAction::CloseWindow);
-        }
+        // Closing the window is always safe now: the host runs as
+        // its own process and keeps serving other computers.
         if !self.fonts_applied {
             crate::theme::install_fonts(ui.ctx());
             self.fonts_applied = true;

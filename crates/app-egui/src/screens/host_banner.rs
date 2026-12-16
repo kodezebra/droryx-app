@@ -1,6 +1,17 @@
 use crate::app::{ConfirmAction, NotesApp, Phase};
 use std::time::Instant;
 
+/// Best-effort platform URL opener for the local server page.
+fn open_url(url: &str) {
+    #[cfg(windows)]
+    let opener = "explorer";
+    #[cfg(target_os = "macos")]
+    let opener = "open";
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    let opener = "xdg-open";
+    let _ = std::process::Command::new(opener).arg(url).spawn();
+}
+
 fn format_ago(at: Instant) -> String {
     let secs = at.elapsed().as_secs();
     if secs < 60 {
@@ -37,6 +48,11 @@ impl NotesApp {
                     if shared_ui::components::quiet_compact(ui, "Copy address").clicked() {
                         ui.ctx().copy_text(format!("http://{address}"));
                     }
+                    if shared_ui::components::quiet_compact(ui, "Server page").clicked() {
+                        let port = self.host_port.unwrap_or(self.config.lan.port);
+                        open_url(&format!("http://127.0.0.1:{port}/ui"));
+                    }
+                    ui.label("(keeps running if you close this window)");
                 });
             });
         } else if !self.is_standalone
@@ -67,19 +83,14 @@ impl NotesApp {
         }
     }
 
-    /// Confirmation before closing the window or leaving Host role
-    /// while sharing — closing silently was the recurring
-    /// "Windows can't reach it" trap.
+    /// Confirmation before leaving Host role while sharing —
+    /// silently stopping was the recurring "clients can't reach
+    /// it" trap. (Closing the window never stops the host now.)
     pub(crate) fn show_confirm_dialog(&mut self, ui: &mut egui::Ui) {
         let Some(action) = self.confirm_action else {
             return;
         };
         let (title, text, stop_label) = match action {
-            ConfirmAction::CloseWindow => (
-                "Stop sharing?",
-                "Other computers are connected to this one. Closing the app will disconnect them.",
-                "Stop & close",
-            ),
             ConfirmAction::Standalone => (
                 "Stop sharing?",
                 "Other computers will no longer be able to connect to this one.",
@@ -113,10 +124,6 @@ impl NotesApp {
         if stop {
             self.confirm_action = None;
             match action {
-                ConfirmAction::CloseWindow => {
-                    self.bypass_close_confirm = true;
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
                 ConfirmAction::Standalone => match self.enter_standalone() {
                     Ok(()) => {
                         self.save_settings();

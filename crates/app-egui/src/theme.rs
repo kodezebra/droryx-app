@@ -111,11 +111,63 @@ pub fn step_zoom(current: f32, up: bool) -> f32 {
 
 /// Install the product palette for `theme` and apply the desktop zoom.
 /// Re-called on every appearance change, because a palette install resets
-/// fonts/visuals — zoom is re-applied here for the same reason.
+/// fonts/visuals — zoom is re-applied here for the same reason. The
+/// product typeface is NOT installed here: `apply` also runs at window
+/// creation, before the first `run()`, where reading current fonts
+/// panics. Call [`install_fonts`] from the first frame instead, and
+/// again after every in-frame `apply` (Stride pattern).
 pub fn apply(ctx: &egui::Context, zoom: f32, theme: shared_ui::theme::Theme) {
     let (palette, dark) = palette_for(theme);
     shared_ui::theme::install(ctx, palette, dark);
     ctx.set_zoom_factor(snap_zoom(zoom));
+}
+
+/// Lead every family with Plus Jakarta Sans (bundled in `fonts/`):
+/// Regular for proportional text, Medium/SemiBold for the named
+/// `medium`/`semibold` families the kit's emphasis helpers use.
+/// Must only be called inside a frame (first `run()` has happened).
+pub fn install_fonts(ctx: &egui::Context) {
+    use std::sync::Arc;
+    let mut fonts = ctx.fonts(|f| f.definitions().clone());
+    fonts.font_data.insert(
+        "plus-jakarta".to_owned(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../fonts/PlusJakartaSans-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "plus-jakarta-medium".to_owned(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../fonts/PlusJakartaSans-Medium.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "plus-jakarta-semibold".to_owned(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../fonts/PlusJakartaSans-SemiBold.ttf"
+        ))),
+    );
+    let lead = |family: &mut Vec<String>, name: &str| {
+        if family.first().map(String::as_str) != Some(name) {
+            family.insert(0, name.to_owned());
+        }
+    };
+    if let Some(family) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+        lead(family, "plus-jakarta");
+    }
+    if let Some(family) = fonts
+        .families
+        .get_mut(&egui::FontFamily::Name("medium".into()))
+    {
+        lead(family, "plus-jakarta-medium");
+    }
+    if let Some(family) = fonts
+        .families
+        .get_mut(&egui::FontFamily::Name("semibold".into()))
+    {
+        lead(family, "plus-jakarta-semibold");
+    }
+    ctx.set_fonts(fonts);
 }
 
 #[cfg(test)]

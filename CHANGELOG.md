@@ -3,10 +3,24 @@
 All notable changes to this starter are documented here. Versions are plain
 semver tags on `main` (`AGENTS.md`); in `0.x`, patch = fixes, minor = features.
 
-## Unreleased — starting point (no tag yet)
+## 0.0.1 — 2026-12-16
 
 Imported from the Rust Desktop Starter as a clean history at version `0.0.0`.
-First tag will be cut when the product is ready.
+
+### Added — staff, payroll, users (branch `feat/app-users`)
+
+- Staff directory (simple HR): free-text job titles, departments
+  replaced by titles (cook, driver, surgeon…), active/on-leave/inactive
+  lifecycle — records are deactivated, never deleted.
+- Monthly payroll: PAYE (URA bands, charged after employee NSSF) and
+  NSSF 5% employee / 10% employer, one locked run per month with
+  frozen per-person snapshots.
+- App users and roles: staff-linked logins (password for Admin/Billing,
+  PIN for others, argon2-hashed), sessions, manual lock/logout from
+  the header avatar menu, admin credential resets with forced change,
+  server-side role gates per workspace, audit actor = signed-in user.
+  Sign-in uses the Stride lock-screen stage (person picker, PIN pad)
+  and Plus Jakarta Sans as the product typeface.
 
 ### Added — clinic MVP (branch `feat/droryx-clinic-mvp`)
 

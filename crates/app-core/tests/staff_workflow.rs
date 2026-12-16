@@ -13,10 +13,10 @@ fn state() -> AppState {
     host::build_state_in_memory(ProductConfig::droryx())
 }
 
-fn input(name: &str, department: &str) -> StaffInput {
+fn input(name: &str, job_title: &str) -> StaffInput {
     StaffInput {
         full_name: name.into(),
-        department: department.into(),
+        job_title: job_title.into(),
         ..Default::default()
     }
 }
@@ -31,7 +31,7 @@ fn create_defaults_active_and_update_inactivates_without_delete() {
         .create(input(" Jane Doe ", "nurse"), ACTOR, Some(&key))
         .unwrap();
     assert_eq!(member.full_name, "Jane Doe");
-    assert_eq!(member.department, "NURSE");
+    assert_eq!(member.job_title, "nurse");
     assert_eq!(member.status, STATUS_ACTIVE);
 
     // Idempotent retry returns the same record, not a duplicate.
@@ -74,7 +74,7 @@ fn invalid_staff_input_rejected() {
     assert!(state
         .clinic
         .staff
-        .create(input("Jane Doe", "SECURITY"), ACTOR, None)
+        .create(input("Jane Doe", "  "), ACTOR, None)
         .is_err());
     assert!(state.clinic.staff.list(None).unwrap().is_empty());
 }

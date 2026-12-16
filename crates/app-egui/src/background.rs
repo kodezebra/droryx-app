@@ -92,7 +92,11 @@ impl NotesApp {
     }
 
     fn maybe_poll_patients(&mut self) {
-        if self.phase != Phase::Running || self.adapter.is_none() || self.refresh_rx.is_some() {
+        if self.phase != Phase::Running
+            || self.adapter.is_none()
+            || self.current_user.is_none()
+            || self.refresh_rx.is_some()
+        {
             return;
         }
         if let Some(last) = self.last_poll_at {

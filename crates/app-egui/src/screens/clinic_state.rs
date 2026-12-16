@@ -11,6 +11,7 @@ use app_core::domain::patients::Patient;
 use app_core::domain::payroll::{PayrollItem, PayrollPreview, PayrollRun};
 use app_core::domain::pharmacy::{MedicineStock, PrescriptionItemInput, PrescriptionView};
 use app_core::domain::staff::StaffMember;
+use app_core::domain::users::AppUser;
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -54,10 +55,9 @@ pub struct ClinicUi {
     pub editing_staff_id: Option<Uuid>,
     pub staff_filter: String,
     pub staff_status_filter: String,
-    pub staff_department_filter: String,
     pub staff_name: String,
     pub staff_phone: String,
-    pub staff_department: String,
+    pub staff_job_title: String,
     pub staff_status: String,
     pub staff_start_date: String,
     pub staff_salary: String,
@@ -68,6 +68,16 @@ pub struct ClinicUi {
     pub payroll_runs: Vec<PayrollRun>,
     pub selected_payroll_run_id: Option<Uuid>,
     pub payroll_run_items: Vec<PayrollItem>,
+
+    // Users admin screen: cached users, filters, create/reset forms.
+    pub app_users: Vec<AppUser>,
+    pub selected_user_id: Option<Uuid>,
+    pub user_filter: String,
+    pub user_staff_id: Option<Uuid>,
+    pub user_username: String,
+    pub user_role: String,
+    pub user_credential: String,
+    pub user_reset_credential: String,
 
     pub selected_queue_id: Option<Uuid>,
     pub selected_patient: Option<Patient>,

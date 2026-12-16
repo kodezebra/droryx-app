@@ -1,23 +1,72 @@
 //! One clinic API for the UI, two transports: in-process services on
 //! the host/standalone, HTTP via `lan-net` on a client. Screens never
-//! care which. Local calls act as device `"host"` for audit purposes.
+//! care which. Local calls audit as the signed-in user (`actor`),
+//! defaulting to `"host"` before login; remote calls carry the
+//! session token and the host derives the user server-side.
 
 use app_core::domain::clinical::{
     Appointment, AppointmentInput, ClinicalNote, ClinicalNoteInput, DashboardSummary, Diagnosis,
     DiagnosisInput, Encounter, EncounterDetail, QueueEntry, QueueEntryView, Vitals, VitalsInput,
 };
 use app_core::domain::patients::{Patient, PatientInput};
+use app_core::domain::users::CurrentUser;
 use app_core::services::ClinicServices;
 use lan_net::LanClient;
+use std::ops::Deref;
 use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-pub(crate) const ACTOR: &str = "host";
+/// Local (in-process) adapter state: services plus the audit actor
+/// for service calls made on this machine.
+#[derive(Clone)]
+pub struct LocalServices {
+    pub services: ClinicServices,
+    pub actor: String,
+}
+
+impl LocalServices {
+    pub fn new(services: ClinicServices) -> Self {
+        Self {
+            services,
+            actor: "host".to_string(),
+        }
+    }
+}
+
+impl Deref for LocalServices {
+    type Target = ClinicServices;
+
+    fn deref(&self) -> &Self::Target {
+        &self.services
+    }
+}
 
 #[derive(Clone)]
 pub enum ClinicAdapter {
-    Local(ClinicServices),
+    Local(LocalServices),
     Remote(LanClient),
+}
+
+impl ClinicAdapter {
+    /// Signed-in identity applied to subsequent calls: local audit
+    /// actor becomes the user id; remote client carries the session.
+    pub fn signed_in(&self, user: &CurrentUser, token: Option<String>) -> Self {
+        match self {
+            Self::Local(local) => Self::Local(LocalServices {
+                services: local.services.clone(),
+                actor: user.user_id.to_string(),
+            }),
+            Self::Remote(client) => Self::Remote(client.clone().with_session_token(token)),
+        }
+    }
+
+    /// Clears any signed-in identity (lock/logout).
+    pub fn signed_out(&self) -> Self {
+        match self {
+            Self::Local(local) => Self::Local(LocalServices::new(local.services.clone())),
+            Self::Remote(client) => Self::Remote(client.clone().with_session_token(None)),
+        }
+    }
 }
 
 impl ClinicAdapter {
@@ -48,7 +97,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .patients
-                .create(input, ACTOR, key)
+                .create(input, &s.actor, key)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/patients", &input, key))
@@ -64,7 +113,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .visits
-                .create_appointment(input, ACTOR)
+                .create_appointment(input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/appointments", &input, None))
@@ -88,7 +137,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .visits
-                .cancel_appointment(id, ACTOR)
+                .cancel_appointment(id, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(&format!("/api/v1/appointments/{id}/cancel"), &(), None))
@@ -100,7 +149,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .visits
-                .check_in_appointment(id, ACTOR)
+                .check_in_appointment(id, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(&format!("/api/v1/appointments/{id}/check-in"), &(), None))
@@ -125,7 +174,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .visits
-                .create_queue_entry(input, ACTOR)
+                .create_queue_entry(input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/queue", &input, None))
@@ -135,7 +184,7 @@ impl ClinicAdapter {
 
     pub fn call_queue(&self, rt: &Runtime, id: Uuid) -> Result<QueueEntry, String> {
         match self {
-            Self::Local(s) => s.visits.call_queue(id, ACTOR).map_err(|e| e.to_string()),
+            Self::Local(s) => s.visits.call_queue(id, &s.actor).map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(&format!("/api/v1/queue/{id}/call"), &(), None))
                 .map_err(|e| e.to_string()),
@@ -144,7 +193,10 @@ impl ClinicAdapter {
 
     pub fn start_queue(&self, rt: &Runtime, id: Uuid) -> Result<Encounter, String> {
         match self {
-            Self::Local(s) => s.visits.start_queue(id, ACTOR).map_err(|e| e.to_string()),
+            Self::Local(s) => s
+                .visits
+                .start_queue(id, &s.actor)
+                .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(&format!("/api/v1/queue/{id}/start"), &(), None))
                 .map_err(|e| e.to_string()),
@@ -163,7 +215,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .visits
-                .end_queue(id, status, ACTOR)
+                .end_queue(id, status, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(&path, &(), None))
@@ -214,7 +266,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .clinical
-                .add_vitals(encounter_id, input, ACTOR)
+                .add_vitals(encounter_id, input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -235,7 +287,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .clinical
-                .create_note(encounter_id, input, ACTOR)
+                .create_note(encounter_id, input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -251,7 +303,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .clinical
-                .sign_note(note_id, ACTOR)
+                .sign_note(note_id, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(&format!("/api/v1/clinical-notes/{note_id}/sign"), &(), None))
@@ -268,7 +320,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .clinical
-                .add_diagnosis(encounter_id, input, ACTOR)
+                .add_diagnosis(encounter_id, input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(
@@ -284,7 +336,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .clinical
-                .close_encounter(encounter_id, ACTOR)
+                .close_encounter(encounter_id, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(

@@ -92,7 +92,7 @@ pub fn validate_period(period: &str) -> Result<String> {
 pub struct PayrollPreviewItem {
     pub staff_id: Uuid,
     pub staff_name: String,
-    pub department: String,
+    pub job_title: String,
     pub status: String,
     pub payable: bool,
     pub gross_ugx: i64,
@@ -133,7 +133,7 @@ pub struct PayrollItem {
     pub payroll_run_id: Uuid,
     pub staff_id: Uuid,
     pub staff_name: String,
-    pub department: String,
+    pub job_title: String,
     pub gross_ugx: i64,
     pub paye_ugx: i64,
     pub nssf_employee_ugx: i64,

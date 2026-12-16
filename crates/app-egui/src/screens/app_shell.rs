@@ -27,6 +27,7 @@ impl NotesApp {
             Screen::Accounts => "Company Accounts",
             Screen::Staff => "Staff",
             Screen::Payroll => "Payroll",
+            Screen::Users => "Users",
             Screen::Network => "Network",
             Screen::Settings => "Settings",
         }
@@ -74,6 +75,27 @@ impl NotesApp {
                         .strong(),
                 );
                 ui.add_space(SPACING.sm);
+                let role = self
+                    .current_user
+                    .as_ref()
+                    .map(|u| u.role.clone())
+                    .unwrap_or_default();
+                let can = |screen: Screen| {
+                    let area = match screen {
+                        Screen::Patients => "patients",
+                        Screen::Queue => "queue",
+                        Screen::Consultation => "consultation",
+                        Screen::Pharmacy => "pharmacy",
+                        Screen::Laboratory => "laboratory",
+                        Screen::Billing => "billing",
+                        Screen::Accounts => "accounts",
+                        Screen::Staff => "staff",
+                        Screen::Payroll => "payroll",
+                        Screen::Users => "users",
+                        Screen::Dashboard | Screen::Network | Screen::Settings => return true,
+                    };
+                    app_core::domain::users::role_can(&role, area)
+                };
                 let nav = [
                     (Screen::Dashboard, Icon::DASHBOARD, "Overview"),
                     (Screen::Patients, Icon::USERS, "Patients"),
@@ -101,8 +123,16 @@ impl NotesApp {
                         Icon::named("wallet").unwrap_or(Icon::RECEIPT),
                         "Payroll",
                     ),
+                    (
+                        Screen::Users,
+                        Icon::named("key-round").unwrap_or(Icon::USER),
+                        "Users",
+                    ),
                 ];
                 for (screen, icon, label) in nav {
+                    if !can(screen) {
+                        continue;
+                    }
                     if shell::nav_item_icon(ui, self.screen == screen, icon, label).clicked() {
                         self.screen = screen;
                     }
@@ -130,18 +160,21 @@ impl NotesApp {
                 let spare = (ui.available_height() - 62.0).max(8.0);
                 ui.add_space(spare);
                 let cta_w = ui.available_width();
-                if ui
-                    .add_sized(
-                        [cta_w, 34.0],
-                        egui::Button::new(
-                            RichText::new("+ New Patient")
-                                .color(palette.accent_text)
-                                .strong(),
+                if can(Screen::Patients)
+                    && ui
+                        .add_sized(
+                            [cta_w, 34.0],
+                            egui::Button::new(
+                                RichText::new("+ New Patient")
+                                    .color(palette.accent_text)
+                                    .strong(),
+                            )
+                            .fill(palette.accent)
+                            .corner_radius(egui::CornerRadius::same(
+                                shared_ui::tokens::RADII.sm as u8,
+                            )),
                         )
-                        .fill(palette.accent)
-                        .corner_radius(egui::CornerRadius::same(shared_ui::tokens::RADII.sm as u8)),
-                    )
-                    .clicked()
+                        .clicked()
                 {
                     self.clinic.selected_patient = None;
                     self.screen = Screen::Patients;
@@ -161,6 +194,7 @@ impl NotesApp {
                     .inner_margin(egui::Margin::symmetric(SPACING.lg as i8, SPACING.sm as i8)),
             )
             .show(ui, |ui| {
+                let mut logout = false;
                 ui.horizontal_centered(|ui| {
                     ui.add_space(SPACING.xs);
                     ui.label(
@@ -168,7 +202,46 @@ impl NotesApp {
                             .size(TYPE.heading)
                             .color(palette.text),
                     );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(user) = &self.current_user {
+                            let display_name = user
+                                .staff_id
+                                .and_then(|id| {
+                                    self.clinic
+                                        .staff
+                                        .iter()
+                                        .find(|m| m.id == id)
+                                        .map(|m| m.full_name.clone())
+                                })
+                                .unwrap_or_else(|| user.username.clone());
+                            let response = crate::screens::login_widgets::avatar_button(
+                                ui,
+                                &display_name,
+                                36.0,
+                                crate::screens::login_widgets::AvatarColors {
+                                    fill: palette.accent,
+                                    ink: palette.accent_text,
+                                },
+                            );
+                            egui::Popup::menu(&response).show(|ui| {
+                                ui.set_width(220.0);
+                                ui.label(shared_ui::components::semibold(&display_name));
+                                shared_ui::components::caption(
+                                    ui,
+                                    &app_core::domain::users::role_label(&user.role),
+                                );
+                                ui.separator();
+                                if ui.button("Log out").clicked() {
+                                    logout = true;
+                                    ui.close();
+                                }
+                            });
+                        }
+                    });
                 });
+                if logout {
+                    self.log_out_app();
+                }
             });
 
         self.show_banner(ui);
@@ -184,6 +257,7 @@ impl NotesApp {
             Screen::Accounts => self.show_accounts(ui),
             Screen::Staff => self.show_staff(ui),
             Screen::Payroll => self.show_payroll(ui),
+            Screen::Users => self.show_users(ui),
             Screen::Network => self.show_network(ui),
             Screen::Settings => self.show_settings(ui),
         });

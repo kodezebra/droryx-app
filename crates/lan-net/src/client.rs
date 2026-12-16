@@ -11,6 +11,9 @@ pub struct LanClient {
     http: reqwest::Client,
     base_url: String,
     token: Option<String>,
+    /// Optional app-level session header (`X-App-Session`), managed
+    /// by the product on top of the paired-device bearer token.
+    session_token: Option<String>,
 }
 
 impl LanClient {
@@ -22,11 +25,17 @@ impl LanClient {
             http,
             base_url: normalize_base_url(&base_url.into())?,
             token: None,
+            session_token: None,
         })
     }
 
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
         self.token = Some(token.into());
+        self
+    }
+
+    pub fn with_session_token(mut self, token: Option<String>) -> Self {
+        self.session_token = token;
         self
     }
 
@@ -104,10 +113,16 @@ impl LanClient {
     }
 
     fn authorized(&self, builder: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        match &self.token {
+        let mut builder = match &self.token {
             Some(token) => builder.bearer_auth(token),
             None => builder,
+        };
+        if let Some(session) = &self.session_token {
+            if let Ok(value) = HeaderValue::from_str(session) {
+                builder = builder.header("X-App-Session", value);
+            }
         }
+        builder
     }
 }
 

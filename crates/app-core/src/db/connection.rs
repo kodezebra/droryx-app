@@ -34,7 +34,10 @@ pub fn init_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(include_str!("migrations/0010_lab_quick_comments.sql"))?;
     conn.execute_batch(include_str!("migrations/0011_staff.sql"))?;
     conn.execute_batch(include_str!("migrations/0012_payroll.sql"))?;
+    conn.execute_batch(include_str!("migrations/0013_users.sql"))?;
     add_int_column_if_missing(conn, "staff", "monthly_gross_ugx")?;
+    rename_column_if_present(conn, "staff", "department", "job_title")?;
+    rename_column_if_present(conn, "payroll_items", "department", "job_title")?;
     add_column_if_missing(conn, "lab_tests", "quick_comments")?;
     crate::db::lab_seed::seed_catalogue(conn)?;
     crate::db::lab_seed::backfill_quick_comments(conn)?;
@@ -68,6 +71,22 @@ fn add_int_column_if_missing(conn: &Connection, table: &str, column: &str) -> Re
     if !names.iter().any(|n| n == column) {
         conn.execute(
             &format!("ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0"),
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+/// `ALTER TABLE … RENAME COLUMN` when the old name exists and the
+/// new one does not (staff `department` → free-text `job_title`).
+fn rename_column_if_present(conn: &Connection, table: &str, old: &str, new: &str) -> Result<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let names: Vec<String> = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<std::result::Result<_, _>>()?;
+    if names.iter().any(|n| n == old) && !names.iter().any(|n| n == new) {
+        conn.execute(
+            &format!("ALTER TABLE {table} RENAME COLUMN {old} TO {new}"),
             [],
         )?;
     }

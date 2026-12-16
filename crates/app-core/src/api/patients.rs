@@ -1,9 +1,11 @@
 use crate::api::{idempotency_key, AppState};
 use crate::domain::patients::{Patient, PatientInput};
+use crate::domain::users::CurrentUser;
 use crate::error::Result;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
+use axum::Extension;
 use axum::{Json, Router};
 use lan_net::server::AuthedDevice;
 use serde::Deserialize;
@@ -22,7 +24,8 @@ pub fn routes() -> Router<AppState> {
 
 async fn list(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<Vec<Patient>>> {
     Ok(Json(state.clinic.patients.list(query.q.as_deref())?))
@@ -30,7 +33,8 @@ async fn list(
 
 async fn create(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     headers: HeaderMap,
     Json(input): Json<PatientInput>,
 ) -> Result<(StatusCode, Json<Patient>)> {
@@ -38,13 +42,14 @@ async fn create(
     let patient = state
         .clinic
         .patients
-        .create(input, &device.device_id, key.as_deref())?;
+        .create(input, &user.user_id.to_string(), key.as_deref())?;
     Ok((StatusCode::CREATED, Json(patient)))
 }
 
 async fn get_one(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Patient>> {
     Ok(Json(state.clinic.patients.get(id)?))
@@ -52,13 +57,14 @@ async fn get_one(
 
 async fn update(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<PatientInput>,
 ) -> Result<Json<Patient>> {
     Ok(Json(state.clinic.patients.update(
         id,
         input,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }

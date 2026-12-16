@@ -12,6 +12,7 @@ pub mod prescriptions_repo;
 pub mod queue_repo;
 pub mod staff_repo;
 pub mod support;
+pub mod users_repo;
 pub mod visits_repo;
 
 pub use connection::{init_schema, open};

@@ -1,22 +1,14 @@
-//! Staff directory (simple HR): who works here, in which department,
-//! and whether they are currently active. No documents, payroll,
-//! scheduling, or leave balances — a person record and its lifecycle
-//! status only. Staff are never deleted; leaving sets INACTIVE.
+//! Staff directory (simple HR): who works here, doing what job,
+//! and whether they are currently active. Job title is free text
+//! ("Surgeon", "Cook", "Driver", "Gardener"…) — app access roles
+//! are a separate, fixed list on the user account (see
+//! `domain::users`). No documents, payroll, scheduling, or leave
+//! balances. Staff are never deleted; leaving sets INACTIVE.
 
 use crate::error::{AppError, Result};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
-pub const DEPARTMENTS: [&str; 7] = [
-    "ADMIN",
-    "RECEPTION",
-    "CLINICIAN",
-    "NURSE",
-    "PHARMACY",
-    "BILLING",
-    "LABORATORY",
-];
 
 pub const STATUSES: [&str; 3] = ["ACTIVE", "ON_LEAVE", "INACTIVE"];
 
@@ -27,7 +19,7 @@ pub struct StaffMember {
     pub id: Uuid,
     pub full_name: String,
     pub phone: Option<String>,
-    pub department: String,
+    pub job_title: String,
     pub status: String,
     pub start_date: Option<String>,
     /// Monthly gross salary in whole UGX (0 = not set; payroll skips).
@@ -43,7 +35,7 @@ pub struct StaffInput {
     #[serde(default)]
     pub phone: Option<String>,
     #[serde(default)]
-    pub department: String,
+    pub job_title: String,
     /// Empty defaults to ACTIVE on create/update validation.
     #[serde(default)]
     pub status: String,
@@ -83,15 +75,14 @@ pub fn validate(input: &StaffInput) -> Result<StaffInput> {
             "staff name must be at most 100 characters",
         ));
     }
-    let department = input.department.trim().to_uppercase();
-    if department.is_empty() {
-        return Err(AppError::validation("department is required"));
+    let job_title = input.job_title.trim().to_string();
+    if job_title.is_empty() {
+        return Err(AppError::validation("job title is required"));
     }
-    if !DEPARTMENTS.contains(&department.as_str()) {
-        return Err(AppError::validation(format!(
-            "department must be one of {}",
-            DEPARTMENTS.join(", ")
-        )));
+    if job_title.chars().count() > 40 {
+        return Err(AppError::validation(
+            "job title must be at most 40 characters",
+        ));
     }
     let mut status = input.status.trim().to_uppercase();
     if status.is_empty() {
@@ -117,25 +108,11 @@ pub fn validate(input: &StaffInput) -> Result<StaffInput> {
     Ok(StaffInput {
         full_name,
         phone: clean(&input.phone, "phone", 30)?,
-        department,
+        job_title,
         status,
         start_date,
         monthly_gross_ugx: input.monthly_gross_ugx,
     })
-}
-
-/// Human label for a department code (UI lists).
-pub fn department_label(department: &str) -> String {
-    match department {
-        "ADMIN" => "Admin".to_string(),
-        "RECEPTION" => "Reception".to_string(),
-        "CLINICIAN" => "Clinician".to_string(),
-        "NURSE" => "Nurse".to_string(),
-        "PHARMACY" => "Pharmacy".to_string(),
-        "BILLING" => "Billing".to_string(),
-        "LABORATORY" => "Laboratory".to_string(),
-        other => other.to_string(),
-    }
 }
 
 /// Human label for a status code (UI lists).
@@ -155,7 +132,7 @@ mod tests {
     fn input() -> StaffInput {
         StaffInput {
             full_name: " Jane Doe ".into(),
-            department: "nurse".into(),
+            job_title: " Nurse ".into(),
             ..Default::default()
         }
     }
@@ -164,23 +141,24 @@ mod tests {
     fn minimal_staff_defaults_to_active() {
         let cleaned = validate(&input()).unwrap();
         assert_eq!(cleaned.full_name, "Jane Doe");
-        assert_eq!(cleaned.department, "NURSE");
+        assert_eq!(cleaned.job_title, "Nurse");
         assert_eq!(cleaned.status, "ACTIVE");
         assert_eq!(cleaned.phone, None);
         assert_eq!(cleaned.start_date, None);
     }
 
     #[test]
-    fn name_and_department_are_required() {
+    fn name_and_job_title_are_required() {
         let mut bad = input();
         bad.full_name = "  ".into();
         assert!(validate(&bad).is_err());
         let mut bad = input();
-        bad.department = "  ".into();
+        bad.job_title = "  ".into();
         assert!(validate(&bad).is_err());
-        let mut bad = input();
-        bad.department = "SECURITY".into();
-        assert!(validate(&bad).is_err());
+        // Any real-world title is accepted as-is.
+        let mut ok = input();
+        ok.job_title = "Gardener & Groundskeeper".into();
+        assert_eq!(validate(&ok).unwrap().job_title, "Gardener & Groundskeeper");
     }
 
     #[test]

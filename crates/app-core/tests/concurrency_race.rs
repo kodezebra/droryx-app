@@ -3,6 +3,7 @@
 //! and one payment may win; stock and balance must stay consistent
 //! (host mutex + status guards + idempotency counters).
 
+use app_core::api::users::LoginInput;
 use app_core::domain::billing::{InvoiceDetail, Payment, PaymentInput, INV_PAID};
 use app_core::domain::clinical::{Encounter, QueueEntry, QueueInput};
 use app_core::domain::patients::{Patient, PatientInput};
@@ -10,6 +11,7 @@ use app_core::domain::pharmacy::{
     CreatePrescriptionInput, DispenseInput, DispenseResult, Medicine, MedicineInput, MedicineStock,
     Prescription, PrescriptionItemInput, ReceiveStockInput, StockBatch, RX_DISPENSED,
 };
+use app_core::domain::users::{AppUser, CreateUserInput, LoginResult};
 use app_core::host;
 use app_core::ProductConfig;
 use lan_net::LanClient;
@@ -36,6 +38,33 @@ async fn simultaneous_dispense_and_payment_exactly_one_wins() {
     }
     let client_a = pair(&base, &state, "Pharmacy PC").await;
     let client_b = pair(&base, &state, "Cashier PC").await;
+    // First-admin bootstrap + login; both stations carry the session.
+    let _: AppUser = client_a
+        .post_json(
+            "/api/v1/auth/bootstrap-admin",
+            &CreateUserInput {
+                staff_id: None,
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+                role: "ADMIN".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let login: LoginResult = client_a
+        .post_json(
+            "/api/v1/auth/login",
+            &LoginInput {
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let client_a = client_a.with_session_token(Some(login.token.clone()));
+    let client_b = client_b.with_session_token(Some(login.token));
 
     // Catalogue + stock of 4.
     let medicine: Medicine = client_a

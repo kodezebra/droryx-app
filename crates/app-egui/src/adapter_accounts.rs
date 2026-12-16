@@ -2,7 +2,7 @@
 //! host, HTTP via `lan-net` on a client — same pattern as
 //! `adapter.rs`). Update uses PUT, mirroring the patients API.
 
-use super::adapter::{ClinicAdapter, ACTOR};
+use super::adapter::ClinicAdapter;
 use app_core::domain::accounts::{
     AccountPaymentInput, AccountPaymentResult, AccountSummary, BillingAccount, BillingAccountInput,
 };
@@ -29,7 +29,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .accounts
-                .create_account(input, ACTOR, key)
+                .create_account(input, &s.actor, key)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json("/api/v1/accounts", &input, key))
@@ -46,7 +46,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .accounts
-                .update_account(id, input, ACTOR)
+                .update_account(id, input, &s.actor)
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.put_json(&format!("/api/v1/accounts/{id}"), &input))
@@ -92,7 +92,7 @@ impl ClinicAdapter {
         match self {
             Self::Local(s) => s
                 .accounts
-                .record_account_payment(account_id, input, ACTOR, Some(key))
+                .record_account_payment(account_id, input, &s.actor, Some(key))
                 .map_err(|e| e.to_string()),
             Self::Remote(c) => rt
                 .block_on(c.post_json(

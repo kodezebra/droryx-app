@@ -2,6 +2,7 @@
 //! paper request form, a custom LOINC-less test, order -> sample ->
 //! results -> verify -> invoice charge, and result amendment.
 
+use app_core::api::users::LoginInput;
 use app_core::domain::billing::InvoiceDetail;
 use app_core::domain::clinical::{DashboardSummary, Encounter, QueueEntry, QueueInput};
 use app_core::domain::laboratory::{
@@ -10,6 +11,7 @@ use app_core::domain::laboratory::{
     RESULT_VERIFIED,
 };
 use app_core::domain::patients::{Patient, PatientInput};
+use app_core::domain::users::{AppUser, CreateUserInput, LoginResult};
 use app_core::host;
 use app_core::{AppState, ProductConfig};
 use lan_net::{LanClient, NetError};
@@ -34,9 +36,35 @@ async fn pair(base: &str, state: &AppState, name: &str) -> LanClient {
         .pair(&code, &Uuid::new_v4().to_string(), name)
         .await
         .unwrap();
-    LanClient::new(base.to_string())
+    let client = LanClient::new(base.to_string())
         .unwrap()
-        .with_token(pair.token)
+        .with_token(pair.token);
+    // First-admin bootstrap (only the first paired client wins it),
+    // then log in so the session gate lets product routes through.
+    let _ = client
+        .post_json::<AppUser, _>(
+            "/api/v1/auth/bootstrap-admin",
+            &CreateUserInput {
+                staff_id: None,
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+                role: "ADMIN".into(),
+            },
+            None,
+        )
+        .await;
+    let login: LoginResult = client
+        .post_json(
+            "/api/v1/auth/login",
+            &LoginInput {
+                username: "owner".into(),
+                credential: "ownerpass1".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    client.with_session_token(Some(login.token))
 }
 
 async fn make_encounter(client: &LanClient) -> (Patient, Encounter) {
@@ -90,9 +118,10 @@ async fn find_test(client: &LanClient, display_name: &str) -> LabTest {
 async fn full_lab_workflow_over_http() {
     let (state, base, server) = start().await;
     let anon = LanClient::new(base.clone()).unwrap();
+    // Unpaired: device auth (401) or the session gate (403) — closed either way.
     assert!(matches!(
         anon.get_json::<Vec<LabTest>>("/api/v1/lab-tests").await,
-        Err(NetError::Unauthorized)
+        Err(NetError::Unauthorized) | Err(NetError::Remote { status: 403, .. })
     ));
     let client = pair(&base, &state, "Lab PC").await;
 

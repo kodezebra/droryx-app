@@ -111,7 +111,9 @@ impl NotesApp {
     fn apply_local_state(&mut self, state: &AppState, standalone: bool) {
         self.pairing = Some(state.pairing.clone());
         self.host_db = Some(state.db.clone());
-        self.adapter = Some(ClinicAdapter::Local(state.clinic.clone()));
+        self.adapter = Some(ClinicAdapter::Local(crate::adapter::LocalServices::new(
+            state.clinic.clone(),
+        )));
         self.is_host = !standalone;
         self.is_standalone = standalone;
     }

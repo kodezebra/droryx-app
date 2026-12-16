@@ -1,9 +1,11 @@
 use crate::api::AppState;
 use crate::domain::clinical::*;
+use crate::domain::users::CurrentUser;
 use crate::error::Result;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
+use axum::Extension;
 use axum::{Json, Router};
 use lan_net::server::AuthedDevice;
 use serde::Deserialize;
@@ -80,7 +82,8 @@ pub fn routes() -> Router<AppState> {
 
 async fn create_appointment(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Json(input): Json<AppointmentInput>,
 ) -> Result<(StatusCode, Json<Appointment>)> {
     Ok((
@@ -89,14 +92,15 @@ async fn create_appointment(
             state
                 .clinic
                 .visits
-                .create_appointment(input, &device.device_id)?,
+                .create_appointment(input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn list_appointments(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Query(q): Query<AppointmentsQuery>,
 ) -> Result<Json<Vec<Appointment>>> {
     Ok(Json(
@@ -109,20 +113,22 @@ async fn list_appointments(
 
 async fn cancel_appointment(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Appointment>> {
     Ok(Json(
         state
             .clinic
             .visits
-            .cancel_appointment(id, &device.device_id)?,
+            .cancel_appointment(id, &user.user_id.to_string())?,
     ))
 }
 
 async fn check_in(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<QueueEntry>)> {
     Ok((
@@ -131,14 +137,15 @@ async fn check_in(
             state
                 .clinic
                 .visits
-                .check_in_appointment(id, &device.device_id)?,
+                .check_in_appointment(id, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn create_queue(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Json(input): Json<QueueInput>,
 ) -> Result<(StatusCode, Json<QueueEntry>)> {
     Ok((
@@ -147,14 +154,15 @@ async fn create_queue(
             state
                 .clinic
                 .visits
-                .create_queue_entry(input, &device.device_id)?,
+                .create_queue_entry(input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn list_queue(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Query(q): Query<QueueQuery>,
 ) -> Result<Json<Vec<QueueEntryView>>> {
     Ok(Json(state.clinic.visits.list_queue(q.date.as_deref())?))
@@ -162,50 +170,65 @@ async fn list_queue(
 
 async fn call_queue(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<QueueEntry>> {
-    Ok(Json(state.clinic.visits.call_queue(id, &device.device_id)?))
+    Ok(Json(
+        state
+            .clinic
+            .visits
+            .call_queue(id, &user.user_id.to_string())?,
+    ))
 }
 
 async fn start_queue(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<(StatusCode, Json<Encounter>)> {
     Ok((
         StatusCode::CREATED,
-        Json(state.clinic.visits.start_queue(id, &device.device_id)?),
+        Json(
+            state
+                .clinic
+                .visits
+                .start_queue(id, &user.user_id.to_string())?,
+        ),
     ))
 }
 
 async fn cancel_queue(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<QueueEntry>> {
     Ok(Json(state.clinic.visits.end_queue(
         id,
         QUEUE_CANCELLED,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn no_show_queue(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<QueueEntry>> {
     Ok(Json(state.clinic.visits.end_queue(
         id,
         QUEUE_NO_SHOW,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn list_patient_encounters(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Encounter>>> {
     Ok(Json(state.clinic.clinical.list_encounters(id)?))
@@ -213,7 +236,8 @@ async fn list_patient_encounters(
 
 async fn get_encounter(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Encounter>> {
     Ok(Json(state.clinic.clinical.get_encounter(id)?))
@@ -221,7 +245,8 @@ async fn get_encounter(
 
 async fn get_detail(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<EncounterDetail>> {
     Ok(Json(state.clinic.clinical.detail(id)?))
@@ -229,7 +254,8 @@ async fn get_detail(
 
 async fn add_vitals(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<VitalsInput>,
 ) -> Result<(StatusCode, Json<Vitals>)> {
@@ -239,14 +265,15 @@ async fn add_vitals(
             state
                 .clinic
                 .clinical
-                .add_vitals(id, input, &device.device_id)?,
+                .add_vitals(id, input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn create_note(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<ClinicalNoteInput>,
 ) -> Result<(StatusCode, Json<ClinicalNote>)> {
@@ -256,37 +283,43 @@ async fn create_note(
             state
                 .clinic
                 .clinical
-                .create_note(id, input, &device.device_id)?,
+                .create_note(id, input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn update_note(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<ClinicalNoteInput>,
 ) -> Result<Json<ClinicalNote>> {
     Ok(Json(state.clinic.clinical.update_note(
         id,
         input,
-        &device.device_id,
+        &user.user_id.to_string(),
     )?))
 }
 
 async fn sign_note(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<ClinicalNote>> {
     Ok(Json(
-        state.clinic.clinical.sign_note(id, &device.device_id)?,
+        state
+            .clinic
+            .clinical
+            .sign_note(id, &user.user_id.to_string())?,
     ))
 }
 
 async fn add_diagnosis(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
     Json(input): Json<DiagnosisInput>,
 ) -> Result<(StatusCode, Json<Diagnosis>)> {
@@ -296,27 +329,29 @@ async fn add_diagnosis(
             state
                 .clinic
                 .clinical
-                .add_diagnosis(id, input, &device.device_id)?,
+                .add_diagnosis(id, input, &user.user_id.to_string())?,
         ),
     ))
 }
 
 async fn close_encounter(
     State(state): State<AppState>,
-    device: AuthedDevice,
+    _device: AuthedDevice,
+    Extension(user): Extension<CurrentUser>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<Encounter>> {
     Ok(Json(
         state
             .clinic
             .clinical
-            .close_encounter(id, &device.device_id)?,
+            .close_encounter(id, &user.user_id.to_string())?,
     ))
 }
 
 async fn dashboard(
     State(state): State<AppState>,
-    _device: AuthedDevice,
+    __device: AuthedDevice,
+    Extension(_user): Extension<CurrentUser>,
 ) -> Result<Json<DashboardSummary>> {
     Ok(Json(state.clinic.clinical.dashboard()?))
 }

@@ -35,6 +35,7 @@ pub enum Screen {
     Accounts,
     Staff,
     Payroll,
+    Users,
     Network,
     Settings,
 }
@@ -67,6 +68,17 @@ pub struct NotesApp {
     pub(crate) _advertiser: Option<Advertiser>,
     pub(crate) server_handle: Option<JoinHandle<()>>,
     pub(crate) adapter: Option<ClinicAdapter>,
+    /// Signed-in app user + session token (device pairing is separate).
+    pub(crate) current_user: Option<app_core::domain::users::CurrentUser>,
+    pub(crate) session_token: Option<String>,
+    pub(crate) auth_needs_setup: Option<bool>,
+    pub(crate) login_username: String,
+    pub(crate) login_credential: String,
+    pub(crate) login_error: String,
+    pub(crate) login_users: Vec<app_core::domain::users::PublicUser>,
+    pub(crate) login_users_tried: bool,
+    pub(crate) change_current: String,
+    pub(crate) change_new: String,
     pub(crate) connection: ConnectionState,
     pub(crate) screen: Screen,
     pub(crate) status: String,
@@ -106,6 +118,9 @@ pub struct NotesApp {
     /// Set by the Settings screen; applied (palette install + zoom) at the
     /// top of the next frame, the only place visuals may change.
     pub(crate) theme_dirty: bool,
+    /// Product fonts installed on the first frame (Stride pattern:
+    /// reading fonts before the first run panics).
+    pub(crate) fonts_applied: bool,
 }
 
 impl NotesApp {
@@ -171,6 +186,16 @@ impl NotesApp {
             _advertiser: None,
             server_handle: None,
             adapter: None,
+            current_user: None,
+            session_token: None,
+            auth_needs_setup: None,
+            login_username: String::new(),
+            login_credential: String::new(),
+            login_error: String::new(),
+            login_users: Vec::new(),
+            login_users_tried: false,
+            change_current: String::new(),
+            change_new: String::new(),
             connection,
             screen: Screen::Dashboard,
             status,
@@ -187,8 +212,8 @@ impl NotesApp {
                 lt_specimen: "Blood".to_string(),
                 staff_status: "ACTIVE".to_string(),
                 staff_status_filter: "ALL".to_string(),
-                staff_department_filter: "ALL".to_string(),
                 payroll_period: chrono::Local::now().format("%Y-%m").to_string(),
+                user_role: "NONE".to_string(),
                 ..Default::default()
             },
             needs_refresh: false,
@@ -222,6 +247,7 @@ impl NotesApp {
             sidebar_open: true,
             theme,
             theme_dirty: false,
+            fonts_applied: false,
         };
         // A known role must be fully started before the window opens,
         // so bind/startup failures get a dialog instead of a flash-close.
@@ -241,6 +267,12 @@ impl NotesApp {
     }
 
     pub fn load_clinic(&mut self) {
+        if self.current_user.is_none() {
+            // Login screen owns the UI until signed in; no data calls
+            // (and no background polling side effects) before that.
+            self.needs_refresh = false;
+            return;
+        }
         let Some(adapter) = self.adapter.clone() else {
             return;
         };
@@ -305,6 +337,18 @@ impl NotesApp {
                 error.get_or_insert(message);
             }
         }
+        if self
+            .current_user
+            .as_ref()
+            .is_some_and(|u| app_core::domain::users::role_can(&u.role, "users"))
+        {
+            match adapter.list_users(&self.rt) {
+                Ok(users) => self.clinic.app_users = users,
+                Err(message) => {
+                    error.get_or_insert(message);
+                }
+            }
+        }
         if let Some(run_id) = self.clinic.selected_payroll_run_id {
             match adapter.get_payroll_run(&self.rt, run_id) {
                 Ok(detail) => self.clinic.payroll_run_items = detail.items,
@@ -333,7 +377,14 @@ impl NotesApp {
             }
             Some(message) => {
                 self.status = format!("Could not load clinic data: {message}");
-                if message.to_lowercase().contains("unauthorized") {
+                if message.to_lowercase().contains("session expired") {
+                    self.current_user = None;
+                    self.session_token = None;
+                    if let Some(adapter) = self.adapter.clone() {
+                        self.adapter = Some(adapter.signed_out());
+                    }
+                    self.status = "Session expired — please log in again.".to_string();
+                } else if message.to_lowercase().contains("unauthorized") {
                     self.connection = ConnectionState::disconnected("pairing rejected by host");
                     self.adapter = None;
                 }
@@ -375,11 +426,18 @@ impl eframe::App for NotesApp {
                 .send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_action = Some(ConfirmAction::CloseWindow);
         }
+        if !self.fonts_applied {
+            crate::theme::install_fonts(ui.ctx());
+            self.fonts_applied = true;
+        }
         self.tick_background();
         self.poll_connect_outcome();
         self.poll_firewall();
         if self.theme_dirty {
             crate::theme::apply(ui.ctx(), self.settings.zoom(), self.theme);
+            // Palette install resets fonts to the kit stack; re-lead
+            // with the product typeface (Stride pattern).
+            crate::theme::install_fonts(ui.ctx());
             self.theme_dirty = false;
         }
         if self.showcase {
@@ -394,7 +452,17 @@ impl eframe::App for NotesApp {
             Phase::Picker => {
                 shared_ui::shell::workspace(ui, |ui| self.show_picker(ui));
             }
-            Phase::Running => self.show_shell(ui),
+            Phase::Running => {
+                if self.current_user.as_ref().is_some_and(|u| u.must_change) {
+                    shared_ui::shell::workspace(ui, |ui| self.show_change_credential(ui));
+                } else if self.adapter.is_some() && self.current_user.is_none() {
+                    // Signed-out gate: login (or first-admin setup) owns
+                    // the workspace until a user signs in.
+                    shared_ui::shell::workspace(ui, |ui| self.show_login(ui));
+                } else {
+                    self.show_shell(ui);
+                }
+            }
         }
         self.show_confirm_dialog(ui);
         let repaint_every = if self.browser.is_some() {

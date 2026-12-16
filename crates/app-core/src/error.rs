@@ -16,6 +16,8 @@ pub enum AppError {
     Io(#[from] std::io::Error),
     #[error("validation: {0}")]
     Validation(String),
+    #[error("forbidden: {0}")]
+    Forbidden(String),
     #[error("not found: {0}")]
     NotFound(String),
 }
@@ -25,6 +27,10 @@ impl AppError {
         Self::Validation(message.into())
     }
 
+    pub fn forbidden(message: impl Into<String>) -> Self {
+        Self::Forbidden(message.into())
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::NotFound(message.into())
     }
@@ -32,6 +38,7 @@ impl AppError {
     fn status(&self) -> StatusCode {
         match self {
             AppError::Validation(_) => StatusCode::BAD_REQUEST,
+            AppError::Forbidden(_) => StatusCode::FORBIDDEN,
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
             AppError::Db(_) | AppError::Net(_) | AppError::Io(_) => {
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -41,7 +48,7 @@ impl AppError {
 
     fn client_message(&self) -> String {
         match self {
-            AppError::Validation(m) | AppError::NotFound(m) => m.clone(),
+            AppError::Validation(m) | AppError::Forbidden(m) | AppError::NotFound(m) => m.clone(),
             AppError::Db(_) | AppError::Net(_) | AppError::Io(_) => "internal error".to_string(),
         }
     }

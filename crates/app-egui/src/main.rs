@@ -2,6 +2,7 @@
 
 mod adapter;
 mod adapter_accounts;
+mod adapter_lab;
 mod adapter_pharmacy;
 mod app;
 mod args;

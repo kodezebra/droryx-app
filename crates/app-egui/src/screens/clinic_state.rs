@@ -6,8 +6,10 @@ use app_core::domain::billing::{Invoice, InvoiceDetail};
 use app_core::domain::clinical::{
     Appointment, DashboardSummary, Encounter, EncounterDetail, QueueEntryView,
 };
+use app_core::domain::laboratory::{LabOrderView, LabResult, LabTest};
 use app_core::domain::patients::Patient;
 use app_core::domain::pharmacy::{MedicineStock, PrescriptionItemInput, PrescriptionView};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +18,15 @@ pub enum PharmacyTab {
     Stock,
     AddMedicine,
     ReceiveStock,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum LaboratoryTab {
+    #[default]
+    Worklist,
+    NewOrder,
+    Catalogue,
+    PatientResults,
 }
 
 #[derive(Default)]
@@ -148,6 +159,55 @@ pub struct ClinicUi {
     pub acct_pay_key_sig: String,
     pub stmt_from: String,
     pub stmt_to: String,
+
+    // Laboratory workspace + consultation lab section.
+    pub laboratory_tab: LaboratoryTab,
+    pub lab_tests: Vec<LabTest>,
+    pub lab_orders: Vec<LabOrderView>,
+    pub selected_lab_order: Option<LabOrderView>,
+    pub lab_filter: String,
+    pub lab_patient_search: String,
+    pub lab_patient_id: Option<Uuid>,
+    pub lab_search: String,
+    pub lab_test_ids: Vec<Uuid>,
+    pub lab_priority: String,
+    pub lab_reason: String,
+    pub lab_sample_specimen: String,
+    pub lab_sample_tube: String,
+    pub lab_sample_condition: String,
+    pub lab_result_inputs: HashMap<Uuid, String>,
+    pub lab_verify_comment: String,
+    pub lab_critical_notified: String,
+    pub lab_amend_result_id: Option<Uuid>,
+    pub lab_amend_value: String,
+    pub lab_amend_reason: String,
+    pub lab_patient_results: Vec<LabResult>,
+    pub lab_results_patient_id: Option<Uuid>,
+    pub lab_patient_explains: bool,
+    pub lab_trend_test_id: Option<Uuid>,
+    // Consultation lab order picker.
+    pub lab_c_search: String,
+    pub lab_c_test_ids: Vec<Uuid>,
+    pub lab_c_priority: String,
+    pub lab_c_reason: String,
+    // Catalogue (create-test) form.
+    pub lt_filter: String,
+    pub lt_name: String,
+    pub lt_synonyms: String,
+    pub lt_category: String,
+    pub lt_specimen: String,
+    pub lt_tube: String,
+    pub lt_type: String,
+    pub lt_unit: String,
+    pub lt_ref_low: String,
+    pub lt_ref_high: String,
+    pub lt_ref_text: String,
+    pub lt_price: String,
+    pub lt_loinc: String,
+    pub lt_explanation: String,
+    pub lt_allowed: String,
+    pub lt_normal: String,
+    pub lt_panel_ids: Vec<Uuid>,
 
     // Local list filters (instant, client-side).
     pub queue_filter: String,

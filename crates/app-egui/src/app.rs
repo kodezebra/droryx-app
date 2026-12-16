@@ -30,6 +30,7 @@ pub enum Screen {
     Queue,
     Consultation,
     Pharmacy,
+    Laboratory,
     Billing,
     Accounts,
     Network,
@@ -177,6 +178,11 @@ impl NotesApp {
                 s_expiry: format!("{}-12-31", chrono::Local::now().format("%Y")),
                 pay_method: "CASH".to_string(),
                 d_primary: true,
+                lab_priority: "ROUTINE".to_string(),
+                lab_c_priority: "ROUTINE".to_string(),
+                lab_sample_condition: "ACCEPTABLE".to_string(),
+                lt_type: "NUMERIC".to_string(),
+                lt_specimen: "Blood".to_string(),
                 ..Default::default()
             },
             needs_refresh: false,
@@ -277,6 +283,18 @@ impl NotesApp {
         }
         match adapter.list_accounts(&self.rt) {
             Ok(accounts) => self.clinic.accounts = accounts,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_lab_tests(&self.rt) {
+            Ok(tests) => self.clinic.lab_tests = tests,
+            Err(message) => {
+                error.get_or_insert(message);
+            }
+        }
+        match adapter.list_lab_orders(&self.rt, Some("PENDING")) {
+            Ok(orders) => self.clinic.lab_orders = orders,
             Err(message) => {
                 error.get_or_insert(message);
             }

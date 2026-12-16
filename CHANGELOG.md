@@ -31,9 +31,33 @@ First tag will be cut when the product is ready.
 - End-to-end HTTP workflow test (`clinic_workflow.rs`) covering pairing,
   numbering, dispense→stock/balance effects, and idempotent payments.
 
+### Added — laboratory (branch `feat/laboratory`)
+
+- Test catalogue (migration 0009) seeded from the clinic's paper request
+  form: Hematology, Serology & Immunology, Clinical Chemistry, Renal/
+  Liver/Pancreatic function, cardiac markers, lipid profile, executive
+  packages, Microbiology/Mycology/Cytology/Histology and write-ins, with
+  specimen + tube defaults (EDTA purple, plain red, fluoride gray,
+  citrate blue). Local-first test identity — LOINC is optional and
+  prefilled only where known; staff can create custom tests/panels with
+  their own number/choice/text values, ranges, synonyms and prices.
+- Workflow: order (`LAB-YYYYMMDD-####`) from a consultation or the Lab
+  workspace → specimen accession (`SPC-…`) → result entry with
+  catalogue-locked units and snapshotted reference ranges/flags
+  (plain-words labels) → verification (critical `HH/LL` requires
+  recording who was notified) → patient flowsheet/trend views and
+  invoice charges (`LABORATORY` lines, price snapshots, both
+  post-on-verify and invoice-backfill paths). Verified results are
+  amended as new rows; originals are superseded, never edited.
+- Screens: Laboratory workspace (worklist, new order, catalogue,
+  patient results), a Laboratory section in Consultation, and a
+  pending-lab count on the dashboard. HTTP workflow test in
+  `lab_workflow.rs`. Printed lab reports/labels remain with the
+  general printing spike.
+
 ### Notes
 
-- Laboratory, printing, payment reversals, and app login/roles are
+- Printing, payment reversals, and app login/roles are
   Phase 2+ (see `docs/clinic-plan.md`). No tag cut yet; two-computer LAN
   pilot still pending before `0.1.0`.
 

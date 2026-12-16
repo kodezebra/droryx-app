@@ -54,11 +54,21 @@ pilot (step 3) passes.
 - [ ] **Simple payments:** flat discounts, due dates, company house
       accounts with FIFO lump sums (migration 0008; branch
       `feat/simple-payments`, verify then merge).
-- [ ] **Laboratory:** migration 0009 (0008 taken by simple payments;
-      test catalogue, requests,
-      samples, results, verification status), orders from encounter,
-      results back into patient record, lab charges into billing,
-      Lab workspace screen, dashboard pending-results count.
+- [x] **Laboratory:** migration 0009 (0008 taken by simple payments;
+      test catalogue seeded from the paper request form — sections,
+      tube types (EDTA/plain/fluoride/citrate), panels incl. CBC,
+      electrolytes, LFT, lipid profile and executive packages;
+      local-first codes with LOINC optional, staff can create custom
+      tests with their own values), orders from encounter or the Lab
+      workspace, specimen accessioning (`SPC-` numbers), result
+      entry by value type (number/choice/text) with snapshotted
+      ranges/flags, verification (critical values require recording
+      who was notified), amendments as new verified rows, results
+      back into the patient record (flowsheet + trend, plain-words
+      patient view), lab charges into billing (post-on-verify and
+      invoice backfill), Laboratory workspace screen, dashboard
+      pending-lab count. Remaining: printed lab reports/labels
+      (with the general printing spike above).
 - [ ] **Payment reversals:** reverse a payment as a new audited
       record (never delete); invoice status recomputes.
 - [ ] **Clinical-note amendments:** audited correction flow for

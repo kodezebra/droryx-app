@@ -2,7 +2,7 @@
 //! diagnoses, encounter detail/close, and the daily dashboard counts.
 //! Status rules are enforced here on the host.
 
-use crate::db::{patients_repo, prescriptions_repo, queue_repo, support, visits_repo};
+use crate::db::{lab_repo, patients_repo, prescriptions_repo, queue_repo, support, visits_repo};
 use crate::domain::clinical::*;
 use crate::error::{AppError, Result};
 use chrono::Utc;
@@ -47,6 +47,7 @@ impl ClinicalService {
             notes: visits_repo::list_notes(&db, encounter_id)?,
             diagnoses: visits_repo::list_diagnoses(&db, encounter_id)?,
             prescriptions: prescriptions_repo::list_for_encounter(&db, encounter_id)?,
+            lab_orders: lab_repo::list_orders_for_encounter(&db, encounter_id)?,
             encounter,
             patient,
         })
@@ -293,6 +294,11 @@ impl ClinicalService {
             pending_prescriptions: count(
                 "SELECT COUNT(*) FROM prescriptions \
                  WHERE status IN ('PENDING', 'PARTIALLY_DISPENSED')",
+                &[],
+            )?,
+            pending_lab_orders: count(
+                "SELECT COUNT(*) FROM lab_orders \
+                 WHERE status IN ('ORDERED', 'IN_PROGRESS')",
                 &[],
             )?,
             unpaid_invoices: count("SELECT COUNT(*) FROM invoices WHERE status != 'PAID'", &[])?,

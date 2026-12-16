@@ -106,6 +106,16 @@ pub fn format_prescription(date_basic: &str, seq: u64) -> String {
     format!("RX-{date_basic}-{seq:04}")
 }
 
+/// `LAB-20261215-0005` — daily laboratory order number.
+pub fn format_lab_order(date_basic: &str, seq: u64) -> String {
+    format!("LAB-{date_basic}-{seq:04}")
+}
+
+/// `SPC-20261215-0005` — daily specimen accession number.
+pub fn format_accession(date_basic: &str, seq: u64) -> String {
+    format!("SPC-{date_basic}-{seq:04}")
+}
+
 /// Clinic-local today as ISO basic date (`YYYYMMDD`) for daily series.
 pub fn today_basic() -> String {
     chrono::Local::now().format("%Y%m%d").to_string()
@@ -152,5 +162,7 @@ mod tests {
         assert_eq!(format_receipt("2026", 10_000), "RCP-2026-10000");
         assert_eq!(format_prescription("20261215", 5), "RX-20261215-0005");
         assert_eq!(format_account(1), "ACC-0001");
+        assert_eq!(format_lab_order("20261215", 5), "LAB-20261215-0005");
+        assert_eq!(format_accession("20261215", 5), "SPC-20261215-0005");
     }
 }

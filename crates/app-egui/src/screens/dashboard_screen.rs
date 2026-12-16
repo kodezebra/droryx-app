@@ -113,6 +113,7 @@ impl NotesApp {
             let alerts_count = [
                 summary.waiting_today > 0,
                 summary.pending_prescriptions > 0,
+                summary.pending_lab_orders > 0,
                 summary.unpaid_invoices > 0,
                 summary.expiring_batches_30d > 0,
                 summary.low_stock_medicines > 0,
@@ -172,6 +173,14 @@ impl NotesApp {
                         summary.pending_prescriptions,
                         max_val,
                         palette.text_muted.into(),
+                    );
+                    ui.add_space(SPACING.sm);
+                    flow_bar(
+                        ui,
+                        "Pending lab orders",
+                        summary.pending_lab_orders,
+                        max_val,
+                        palette.warning.into(),
                     );
                     if summary.outstanding_ugx > 0 {
                         shared_ui::components::divider(ui);
@@ -352,6 +361,13 @@ impl NotesApp {
                             format!("{} prescription(s) pending", summary.pending_prescriptions),
                             "Awaiting dispensing in Pharmacy",
                             Screen::Pharmacy,
+                        ),
+                        (
+                            summary.pending_lab_orders > 0,
+                            palette.warning,
+                            format!("{} lab order(s) pending", summary.pending_lab_orders),
+                            "Awaiting samples or results in Laboratory",
+                            Screen::Laboratory,
                         ),
                         (
                             summary.unpaid_invoices > 0,

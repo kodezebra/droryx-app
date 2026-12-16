@@ -22,6 +22,7 @@ impl NotesApp {
             Screen::Queue => "Appointments & Queue",
             Screen::Consultation => "Consultation",
             Screen::Pharmacy => "Pharmacy",
+            Screen::Laboratory => "Laboratory",
             Screen::Billing => "Billing & Finance",
             Screen::Accounts => "Company Accounts",
             Screen::Network => "Network",
@@ -77,6 +78,11 @@ impl NotesApp {
                     (Screen::Queue, Icon::NOTE, "Queue"),
                     (Screen::Consultation, Icon::USER, "Consultation"),
                     (Screen::Pharmacy, Icon::PACKAGE, "Pharmacy"),
+                    (
+                        Screen::Laboratory,
+                        Icon::named("flask-conical").unwrap_or(Icon::CHART),
+                        "Laboratory",
+                    ),
                     (Screen::Billing, Icon::RECEIPT, "Billing & Finance"),
                     (
                         Screen::Accounts,
@@ -161,6 +167,7 @@ impl NotesApp {
             Screen::Queue => self.show_queue(ui),
             Screen::Consultation => self.show_consultation(ui),
             Screen::Pharmacy => self.show_pharmacy(ui),
+            Screen::Laboratory => self.show_laboratory(ui),
             Screen::Billing => self.show_billing(ui),
             Screen::Accounts => self.show_accounts(ui),
             Screen::Network => self.show_network(ui),

@@ -115,6 +115,13 @@ pub fn avatar(ui: &mut Ui, name: &str, size: f32, colors: AvatarColors) {
     paint_avatar(ui, rect, name, colors);
 }
 
+/// Clickable initials disc (header account button).
+pub fn avatar_button(ui: &mut Ui, name: &str, size: f32, colors: AvatarColors) -> Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), Sense::click());
+    paint_avatar(ui, rect, name, colors);
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
 /// One selectable person tile: disc, name, subtitle, selected border+check.
 pub fn person_tile(
     ui: &mut Ui,

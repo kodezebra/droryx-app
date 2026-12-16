@@ -157,20 +157,6 @@ impl NotesApp {
                 {
                     self.screen = Screen::Settings;
                 }
-                let signed_in_name = self.current_user.as_ref().map(|u| u.username.clone());
-                if let Some(username) = signed_in_name {
-                    ui.add_space(SPACING.sm);
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(username)
-                                .size(TYPE.small)
-                                .color(palette.text_muted),
-                        );
-                        if shared_ui::components::quiet_button(ui, "Lock").clicked() {
-                            self.lock_app();
-                        }
-                    });
-                }
                 let spare = (ui.available_height() - 62.0).max(8.0);
                 ui.add_space(spare);
                 let cta_w = ui.available_width();
@@ -208,6 +194,7 @@ impl NotesApp {
                     .inner_margin(egui::Margin::symmetric(SPACING.lg as i8, SPACING.sm as i8)),
             )
             .show(ui, |ui| {
+                let mut logout = false;
                 ui.horizontal_centered(|ui| {
                     ui.add_space(SPACING.xs);
                     ui.label(
@@ -215,7 +202,46 @@ impl NotesApp {
                             .size(TYPE.heading)
                             .color(palette.text),
                     );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(user) = &self.current_user {
+                            let display_name = user
+                                .staff_id
+                                .and_then(|id| {
+                                    self.clinic
+                                        .staff
+                                        .iter()
+                                        .find(|m| m.id == id)
+                                        .map(|m| m.full_name.clone())
+                                })
+                                .unwrap_or_else(|| user.username.clone());
+                            let response = crate::screens::login_widgets::avatar_button(
+                                ui,
+                                &display_name,
+                                36.0,
+                                crate::screens::login_widgets::AvatarColors {
+                                    fill: palette.accent,
+                                    ink: palette.accent_text,
+                                },
+                            );
+                            egui::Popup::menu(&response).show(|ui| {
+                                ui.set_width(220.0);
+                                ui.label(shared_ui::components::semibold(&display_name));
+                                shared_ui::components::caption(
+                                    ui,
+                                    &app_core::domain::users::role_label(&user.role),
+                                );
+                                ui.separator();
+                                if ui.button("Log out").clicked() {
+                                    logout = true;
+                                    ui.close();
+                                }
+                            });
+                        }
+                    });
                 });
+                if logout {
+                    self.log_out_app();
+                }
             });
 
         self.show_banner(ui);

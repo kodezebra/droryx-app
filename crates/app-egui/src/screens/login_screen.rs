@@ -576,9 +576,9 @@ impl NotesApp {
         }
     }
 
-    /// Manual lock from the sidebar: ends the session server-side
-    /// and returns to the login stage.
-    pub(crate) fn lock_app(&mut self) {
+    /// Log out from the header avatar menu: ends the session
+    /// server-side and returns to the sign-in stage.
+    pub(crate) fn log_out_app(&mut self) {
         if let (Some(adapter), Some(token)) = (self.adapter.clone(), self.session_token.clone()) {
             let _ = adapter.logout(&self.rt, &token);
             self.adapter = Some(adapter.signed_out());
@@ -595,6 +595,6 @@ impl NotesApp {
         self.auth_needs_setup = None;
         self.clinic.payroll_preview = None;
         self.needs_refresh = false;
-        self.status = "Locked.".to_string();
+        self.status = "Logged out.".to_string();
     }
 }

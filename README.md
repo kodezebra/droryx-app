@@ -32,6 +32,11 @@ manual-IP fallback; discovery is not authorization — pairing is required.
 The host stores only token hashes and can revoke a device instantly.
 Token storage: OS keyring when available, restricted file fallback otherwise.
 
+- **User guide:** [`docs/user-guide.md`](docs/user-guide.md) — plain-language
+  training guide for clinic staff: concepts and terms, the daily patient
+  workflow, a chapter per login role (including Administrator user
+  management), practice exercises, and gotchas/troubleshooting.
+
 - **Settings** (sidebar): appearance (Light/Dark/Contrast) and display zoom,
   remembered between launches. **Your data** exports all patients to a JSON file,
   imports patients from `exports/patients-import.json` in the data folder

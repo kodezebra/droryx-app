@@ -5,7 +5,9 @@ pub mod dispensing;
 pub mod lab_results;
 pub mod lab_service;
 pub mod patients_service;
+pub mod payroll_service;
 pub mod pharmacy_service;
+pub mod staff_service;
 pub mod visits_service;
 
 use rusqlite::Connection;
@@ -21,6 +23,8 @@ pub struct ClinicServices {
     pub pharmacy: pharmacy_service::PharmacyService,
     pub billing: billing_service::BillingService,
     pub laboratory: lab_service::LaboratoryService,
+    pub staff: staff_service::StaffService,
+    pub payroll: payroll_service::PayrollService,
 }
 
 impl ClinicServices {
@@ -32,6 +36,8 @@ impl ClinicServices {
             clinical: clinical_service::ClinicalService::new(db.clone()),
             pharmacy: pharmacy_service::PharmacyService::new(db.clone()),
             laboratory: lab_service::LaboratoryService::new(db.clone()),
+            staff: staff_service::StaffService::new(db.clone()),
+            payroll: payroll_service::PayrollService::new(db.clone()),
             billing: billing_service::BillingService::new(db),
         }
     }

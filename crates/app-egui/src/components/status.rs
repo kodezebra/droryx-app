@@ -36,6 +36,9 @@ pub fn status_badge(ui: &mut egui::Ui, status: &str) {
         "DISPENSED" => ("Dispensed", p.success),
         "UNPAID" => ("Unpaid", p.danger),
         "PAID" => ("Paid", p.success),
+        "ACTIVE" => ("Active", p.success),
+        "ON_LEAVE" => ("On leave", p.warning),
+        "INACTIVE" => ("Inactive", p.text_muted),
         other => (other, p.text_muted),
     };
     shared_ui::components::badge(ui, label, color);

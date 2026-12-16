@@ -2,7 +2,9 @@ pub mod accounts;
 pub mod billing;
 pub mod laboratory;
 pub mod patients;
+pub mod payroll;
 pub mod pharmacy;
+pub mod staff;
 pub mod visits;
 
 use crate::config::ProductConfig;
@@ -65,5 +67,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(laboratory::routes())
         .merge(billing::routes())
         .merge(accounts::routes())
+        .merge(staff::routes())
+        .merge(payroll::routes())
         .with_state(state)
 }

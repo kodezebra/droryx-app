@@ -44,19 +44,21 @@ impl NotesApp {
         if !self.ensure_connected(ui) {
             return;
         }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            self.payroll_month_card(ui);
-            ui.add_space(12.0);
-            if let Some(preview) = self.clinic.payroll_preview.clone() {
-                self.payroll_preview_card(ui, &preview);
+        egui::ScrollArea::vertical()
+            .id_salt("payroll_page_scroll")
+            .show(ui, |ui| {
+                self.payroll_month_card(ui);
                 ui.add_space(12.0);
-            }
-            self.payroll_runs_card(ui);
-            if self.clinic.selected_payroll_run_id.is_some() {
-                ui.add_space(12.0);
-                self.payroll_detail_card(ui);
-            }
-        });
+                if let Some(preview) = self.clinic.payroll_preview.clone() {
+                    self.payroll_preview_card(ui, &preview);
+                    ui.add_space(12.0);
+                }
+                self.payroll_runs_card(ui);
+                if self.clinic.selected_payroll_run_id.is_some() {
+                    ui.add_space(12.0);
+                    self.payroll_detail_card(ui);
+                }
+            });
     }
 
     fn payroll_month_card(&mut self, ui: &mut egui::Ui) {
@@ -102,6 +104,7 @@ impl NotesApp {
                 return;
             }
             data_table(ui)
+                .id_salt("payroll_preview_table")
                 .column(flex().at_least(150.0))
                 .column(fixed(120.0))
                 .column(fixed(110.0))
@@ -179,6 +182,7 @@ impl NotesApp {
                 return;
             }
             data_table(ui)
+                .id_salt("payroll_runs_table")
                 .column(fixed(96.0))
                 .column(fixed(120.0))
                 .column(fixed(110.0))
@@ -267,6 +271,7 @@ impl NotesApp {
             );
             ui.add_space(8.0);
             data_table(ui)
+                .id_salt("payroll_detail_table")
                 .column(flex().at_least(150.0))
                 .column(fixed(120.0))
                 .column(fixed(110.0))
